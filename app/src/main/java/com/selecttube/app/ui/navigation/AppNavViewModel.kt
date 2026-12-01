@@ -95,7 +95,10 @@ class AppNavViewModel @Inject constructor(
         viewModelScope.launch {
             when (link) {
                 is YouTubeLink.Video -> processVideoLink(link.videoId)
-                is YouTubeLink.Playlist -> _navCommands.send(NavCommand.OpenPlaylist(link.playlistId))
+                is YouTubeLink.Playlist -> {
+                    _dialogState.value = IncomingLinkDialogState.None
+                    _navCommands.send(NavCommand.OpenPlaylist(link.playlistId))
+                }
                 is YouTubeLink.Channel -> processChannelLink(link.channelQueryOrUrl)
             }
         }
