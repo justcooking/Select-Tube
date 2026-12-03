@@ -43,6 +43,7 @@ class PlayerViewModel @Inject constructor(
     val uiState = playerManager.playbackState
     val player = playerManager.player
     val queue = playerManager.queue
+    val currentQueueIndex = playerManager.currentQueueIndex
     val history = playerManager.history
     val sleepTimer = playerManager.sleepTimer
     val localPlaylists = localPlaylistRepository.observeAllPlaylists()
@@ -315,24 +316,7 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             val trimmed = name.trim()
             if (trimmed.isBlank()) return@launch
-            val itemsToSave = buildList {
-                if (includeCurrent) {
-                    playerManager.playbackState.value.playbackInfo?.let { curr ->
-                        if (curr.videoId.isNotBlank()) {
-                            add(
-                                PlayQueueItem(
-                                    videoId = curr.videoId,
-                                    title = curr.title,
-                                    channelName = curr.channelName,
-                                    thumbnailUrl = curr.thumbnailUrl,
-                                    durationSeconds = curr.durationSeconds,
-                                )
-                            )
-                        }
-                    }
-                }
-                addAll(playerManager.queue.value)
-            }
+            val itemsToSave = buildQueueItemsToSave(includeCurrent)
             if (itemsToSave.isEmpty()) return@launch
             val id = localPlaylistRepository.createPlaylist(trimmed)
             localPlaylistRepository.addVideosToPlaylist(id, itemsToSave)
@@ -347,28 +331,35 @@ class PlayerViewModel @Inject constructor(
         onSuccess: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val itemsToSave = buildList {
-                if (includeCurrent) {
-                    playerManager.playbackState.value.playbackInfo?.let { curr ->
-                        if (curr.videoId.isNotBlank()) {
-                            add(
-                                PlayQueueItem(
-                                    videoId = curr.videoId,
-                                    title = curr.title,
-                                    channelName = curr.channelName,
-                                    thumbnailUrl = curr.thumbnailUrl,
-                                    durationSeconds = curr.durationSeconds,
-                                )
-                            )
-                        }
-                    }
-                }
-                addAll(playerManager.queue.value)
-            }
+            val itemsToSave = buildQueueItemsToSave(includeCurrent)
             if (itemsToSave.isEmpty()) return@launch
             localPlaylistRepository.addVideosToPlaylist(playlistId, itemsToSave)
             onSuccess(playlistName)
         }
+    }
+
+    private fun buildQueueItemsToSave(includeCurrent: Boolean): List<PlayQueueItem> {
+        val currentQueue = playerManager.queue.value
+        val activeIdx = playerManager.currentQueueIndex.value
+        if (currentQueue.isNotEmpty()) {
+            return if (includeCurrent) {
+                currentQueue
+            } else {
+                currentQueue.filterIndexed { i, _ -> i != activeIdx }
+            }
+        }
+        if (!includeCurrent) return emptyList()
+        val curr = playerManager.playbackState.value.playbackInfo ?: return emptyList()
+        if (curr.videoId.isBlank()) return emptyList()
+        return listOf(
+            PlayQueueItem(
+                videoId = curr.videoId,
+                title = curr.title,
+                channelName = curr.channelName,
+                thumbnailUrl = curr.thumbnailUrl,
+                durationSeconds = curr.durationSeconds,
+            )
+        )
     }
 
     fun resumeFromBackground() {

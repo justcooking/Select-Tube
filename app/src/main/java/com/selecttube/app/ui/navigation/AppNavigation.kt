@@ -297,6 +297,9 @@ fun AppNavigation(
                             )
                             playerViewModel.expandPlayer()
                         },
+                        onPlayAll = { queueItems, startIndex ->
+                            playerViewModel.playQueue(queueItems, startIndex = startIndex)
+                        },
                         onPlayBackground = { target ->
                             playerViewModel.playInBackground(
                                 urlOrId = target.videoId,

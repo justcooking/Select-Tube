@@ -203,6 +203,8 @@ fun PlayerScreen(
     val isExpanded by viewModel.isPlayerExpanded.collectAsStateWithLifecycle()
     val parentalRestriction by viewModel.parentalRestriction.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val currentQueueIndex by viewModel.currentQueueIndex.collectAsStateWithLifecycle()
+    val hasNextInQueue = currentQueueIndex >= 0 && currentQueueIndex < queue.lastIndex
     val history by viewModel.history.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle(emptyList())
@@ -705,7 +707,7 @@ fun PlayerScreen(
                             )
                         }
 
-                        if (queue.isNotEmpty()) {
+                        if (hasNextInQueue) {
                             IconButton(
                                 onClick = { viewModel.playNext() },
                                 enabled = progress < 0.2f,
@@ -1130,12 +1132,14 @@ fun PlayerScreen(
                             }
                         }
 
-                        // Up Next in Queue section
+                        // Queue section (includes currently playing, played, and upcoming videos)
                         if (queue.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(18.dp))
                             QueueSection(
                                 queue = queue,
+                                currentQueueIndex = currentQueueIndex,
                                 currentPlayback = state.playbackInfo,
+                                isPlaying = state.isPlaying,
                                 sleepTimer = sleepTimer,
                                 onPlayItem = { index ->
                                     viewModel.playQueueIndex(index)
@@ -1837,16 +1841,16 @@ fun PlayerScreen(
                                                 viewModel.playNext()
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
-                                            enabled = queue.isNotEmpty(),
+                                            enabled = hasNextInQueue,
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = if (queue.isNotEmpty()) 0.35f else 0.15f)),
+                                                .background(Color.Black.copy(alpha = if (hasNextInQueue) 0.35f else 0.15f)),
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.SkipNext,
                                                 contentDescription = "Next video",
-                                                tint = if (queue.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.35f),
+                                                tint = if (hasNextInQueue) Color.White else Color.White.copy(alpha = 0.35f),
                                                 modifier = Modifier.size(32.dp),
                                             )
                                         }
@@ -2215,6 +2219,7 @@ fun PlayerScreen(
     if (showQueueSheet) {
         QueueBottomSheet(
             queue = queue,
+            currentQueueIndex = currentQueueIndex,
             currentPlayback = state.playbackInfo,
             isPlaying = state.isPlaying,
             sleepTimer = sleepTimer,
@@ -2269,17 +2274,22 @@ fun PlayerScreen(
         SaveQueueToPlaylistDialog(
             currentVideo = state.playbackInfo,
             queue = queue,
+            currentQueueIndex = currentQueueIndex,
             existingPlaylists = localPlaylists,
             onSaveNew = { name, includeCurrent ->
                 viewModel.saveQueueAsNewPlaylist(name, includeCurrent) { savedName ->
-                    val total = (if (includeCurrent && state.playbackInfo != null) 1 else 0) + queue.size
+                    val total = if (queue.isNotEmpty()) {
+                        if (includeCurrent || currentQueueIndex !in queue.indices) queue.size else (queue.size - 1).coerceAtLeast(0)
+                    } else if (includeCurrent && state.playbackInfo != null) 1 else 0
                     Toast.makeText(context, "Saved $total videos to '$savedName'", Toast.LENGTH_SHORT).show()
                 }
                 showSavePlaylistDialog = false
             },
             onSaveExisting = { playlistId, playlistName, includeCurrent ->
                 viewModel.addQueueToExistingPlaylist(playlistId, playlistName, includeCurrent) { savedName ->
-                    val total = (if (includeCurrent && state.playbackInfo != null) 1 else 0) + queue.size
+                    val total = if (queue.isNotEmpty()) {
+                        if (includeCurrent || currentQueueIndex !in queue.indices) queue.size else (queue.size - 1).coerceAtLeast(0)
+                    } else if (includeCurrent && state.playbackInfo != null) 1 else 0
                     Toast.makeText(context, "Added $total videos to '$savedName'", Toast.LENGTH_SHORT).show()
                 }
                 showSavePlaylistDialog = false
@@ -2731,7 +2741,9 @@ private fun ChaptersBottomSheet(
 @Composable
 private fun QueueSection(
     queue: List<PlayQueueItem>,
+    currentQueueIndex: Int,
     currentPlayback: ResolvedPlaybackInfo?,
+    isPlaying: Boolean,
     sleepTimer: SleepTimerInfo,
     onPlayItem: (Int) -> Unit,
     onRemoveItem: (Int) -> Unit,
@@ -2742,6 +2754,12 @@ private fun QueueSection(
     onOpenFullQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val upcomingCount = if (currentQueueIndex in queue.indices) {
+        (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
+    } else {
+        queue.size
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -2762,7 +2780,7 @@ private fun QueueSection(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Up Next in Queue",
+                text = "Queue",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -2773,7 +2791,7 @@ private fun QueueSection(
                 color = Brand500.copy(alpha = 0.2f),
             ) {
                 Text(
-                    text = "${queue.size}",
+                    text = if (currentQueueIndex in queue.indices) "${currentQueueIndex + 1}/${queue.size}" else "${queue.size}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Brand500,
@@ -2781,12 +2799,14 @@ private fun QueueSection(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(onClick = onClearQueue) {
-                Text(
-                    text = "Clear",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                )
+            if (queue.size > 1) {
+                TextButton(onClick = onClearQueue) {
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                    )
+                }
             }
         }
 
@@ -2799,11 +2819,12 @@ private fun QueueSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Shuffle
+            val canShuffle = upcomingCount >= 2
             Surface(
                 onClick = onShuffleQueue,
-                enabled = queue.size >= 2,
+                enabled = canShuffle,
                 shape = RoundedCornerShape(16.dp),
-                color = if (queue.size >= 2) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.04f),
+                color = if (canShuffle) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.04f),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -2814,13 +2835,13 @@ private fun QueueSection(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
                         modifier = Modifier.size(14.dp),
-                        tint = if (queue.size >= 2) Color.White else Color.White.copy(alpha = 0.35f),
+                        tint = if (canShuffle) Color.White else Color.White.copy(alpha = 0.35f),
                     )
                     Text(
                         text = "Shuffle",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = if (queue.size >= 2) Color.White else Color.White.copy(alpha = 0.35f),
+                        color = if (canShuffle) Color.White else Color.White.copy(alpha = 0.35f),
                     )
                 }
             }
@@ -2886,23 +2907,43 @@ private fun QueueSection(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        val previewItems = queue.take(4)
-        previewItems.forEachIndexed { index, item ->
+        val previewStart = if (queue.size <= 4 || currentQueueIndex <= 1) {
+            0
+        } else {
+            (currentQueueIndex - 1).coerceAtMost(queue.size - 4)
+        }
+        val previewItems = queue.subList(previewStart, (previewStart + 4).coerceAtMost(queue.size))
+        previewItems.forEachIndexed { localIndex, item ->
+            val actualIndex = previewStart + localIndex
+            val isCurrent = actualIndex == currentQueueIndex
+            val isPlayed = currentQueueIndex >= 0 && actualIndex < currentQueueIndex
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onPlayItem(index) }
+                    .background(if (isCurrent) Brand500.copy(alpha = 0.14f) else Color.Transparent)
+                    .clickable { onPlayItem(actualIndex) }
                     .padding(vertical = 6.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "${index + 1}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(22.dp),
-                )
+                if (isCurrent) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
+                        contentDescription = "Playing",
+                        tint = Brand500,
+                        modifier = Modifier
+                            .width(22.dp)
+                            .size(16.dp),
+                    )
+                } else {
+                    Text(
+                        text = "${actualIndex + 1}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isPlayed) 0.55f else 1f),
+                        modifier = Modifier.width(22.dp),
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -2943,10 +2984,14 @@ private fun QueueSection(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.title,
+                        text = item.title.ifBlank { "Video" },
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                        color = when {
+                            isCurrent -> Brand500
+                            isPlayed -> Color.White.copy(alpha = 0.65f)
+                            else -> Color.White
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2960,16 +3005,20 @@ private fun QueueSection(
                     )
                 }
 
-                IconButton(
-                    onClick = { onRemoveItem(index) },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Remove from queue",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
+                if (!isCurrent) {
+                    IconButton(
+                        onClick = { onRemoveItem(actualIndex) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Remove from queue",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(32.dp))
                 }
             }
         }
@@ -2994,6 +3043,7 @@ private fun QueueSection(
 @Composable
 private fun QueueBottomSheet(
     queue: List<PlayQueueItem>,
+    currentQueueIndex: Int,
     currentPlayback: ResolvedPlaybackInfo?,
     isPlaying: Boolean,
     sleepTimer: SleepTimerInfo,
@@ -3006,6 +3056,11 @@ private fun QueueBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val upcomingCount = if (currentQueueIndex in queue.indices) {
+        (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
+    } else {
+        queue.size
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -3042,16 +3097,16 @@ private fun QueueBottomSheet(
                 if (queue.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "(${queue.size})",
+                        text = if (currentQueueIndex in queue.indices) "(${currentQueueIndex + 1}/${queue.size})" else "(${queue.size})",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (queue.isNotEmpty()) {
+                if (queue.size > 1) {
                     TextButton(onClick = onClearQueue) {
                         Text(
-                            text = "Clear All",
+                            text = "Clear Queue",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -3069,11 +3124,12 @@ private fun QueueBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1. Shuffle Button
+                val canShuffle = upcomingCount >= 2
                 Surface(
                     onClick = onShuffleQueue,
-                    enabled = queue.size >= 2,
+                    enabled = canShuffle,
                     shape = RoundedCornerShape(20.dp),
-                    color = if (queue.size >= 2) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    color = if (canShuffle) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -3084,13 +3140,13 @@ private fun QueueBottomSheet(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
                             modifier = Modifier.size(16.dp),
-                            tint = if (queue.size >= 2) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            tint = if (canShuffle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
                         )
                         Text(
                             text = "Shuffle",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
-                            color = if (queue.size >= 2) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            color = if (canShuffle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
                         )
                     }
                 }
@@ -3159,89 +3215,7 @@ private fun QueueBottomSheet(
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
             )
 
-            // Now Playing Card
-            if (currentPlayback != null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    Text(
-                        text = "NOW PLAYING",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Brand500,
-                        letterSpacing = 1.sp,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brand500.copy(alpha = 0.08f))
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(84.dp)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (!currentPlayback.thumbnailUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = currentPlayback.thumbnailUrl,
-                                    contentDescription = currentPlayback.title,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = Brand500,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(3.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .padding(2.dp),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentPlayback.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = Brand500,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = currentPlayback.channelName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            // Up Next List or Empty State
+            // Unified Queue List (includes played, currently playing, and upcoming videos)
             if (queue.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -3270,26 +3244,25 @@ private fun QueueBottomSheet(
                     )
                 }
             } else {
-                Text(
-                    text = "UP NEXT (${queue.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+                    initialFirstVisibleItemIndex = currentQueueIndex.coerceIn(0, queue.lastIndex),
                 )
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp)
+                        .heightIn(max = 420.dp)
                         .padding(horizontal = 12.dp),
                 ) {
                     itemsIndexed(queue) { index, item ->
+                        val isCurrent = index == currentQueueIndex
+                        val isPlayed = currentQueueIndex >= 0 && index < currentQueueIndex
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
+                                .background(if (isCurrent) Brand500.copy(alpha = 0.12f) else Color.Transparent)
                                 .clickable {
                                     onPlayIndex(index)
                                     onDismiss()
@@ -3297,13 +3270,24 @@ private fun QueueBottomSheet(
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${index + 1}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(28.dp),
-                            )
+                            if (isCurrent) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
+                                    contentDescription = "Now playing",
+                                    tint = Brand500,
+                                    modifier = Modifier
+                                        .width(28.dp)
+                                        .size(18.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = "${index + 1}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isPlayed) 0.55f else 1f),
+                                    modifier = Modifier.width(28.dp),
+                                )
+                            }
 
                             Box(
                                 modifier = Modifier
@@ -3344,15 +3328,20 @@ private fun QueueBottomSheet(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = item.title,
+                                    text = item.title.ifBlank { "Video" },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = when {
+                                        isCurrent -> Brand500
+                                        isPlayed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = item.channelName,
+                                    text = if (isCurrent) "Playing • ${item.channelName}" else item.channelName,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -3360,16 +3349,20 @@ private fun QueueBottomSheet(
                                 )
                             }
 
-                            IconButton(
-                                onClick = { onRemoveIndex(index) },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Remove from queue",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            if (!isCurrent) {
+                                IconButton(
+                                    onClick = { onRemoveIndex(index) },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Remove from queue",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(36.dp))
                             }
                         }
                     }
@@ -3506,6 +3499,7 @@ private fun SleepTimerDialog(
 private fun SaveQueueToPlaylistDialog(
     currentVideo: ResolvedPlaybackInfo?,
     queue: List<PlayQueueItem>,
+    currentQueueIndex: Int,
     existingPlaylists: List<LocalPlaylistWithCount>,
     onSaveNew: (name: String, includeCurrent: Boolean) -> Unit,
     onSaveExisting: (playlistId: String, playlistName: String, includeCurrent: Boolean) -> Unit,
@@ -3515,7 +3509,12 @@ private fun SaveQueueToPlaylistDialog(
     var includeCurrentVideo by rememberSaveable { mutableStateOf(currentVideo != null) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
-    val totalVideos = (if (includeCurrentVideo && currentVideo != null) 1 else 0) + queue.size
+    val hasOtherItems = if (currentQueueIndex in queue.indices) queue.size > 1 else queue.isNotEmpty()
+    val totalVideos = if (queue.isNotEmpty()) {
+        if (includeCurrentVideo || currentQueueIndex !in queue.indices) queue.size else (queue.size - 1).coerceAtLeast(0)
+    } else {
+        if (includeCurrentVideo && currentVideo != null) 1 else 0
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3545,7 +3544,7 @@ private fun SaveQueueToPlaylistDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (currentVideo != null && queue.isNotEmpty()) {
+                if (currentVideo != null && hasOtherItems) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

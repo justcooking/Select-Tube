@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.youtube.VideoFeedItem
+import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
@@ -83,6 +84,7 @@ import java.util.Locale
 fun PlaylistScreen(
     onNavigateBack: () -> Unit,
     onVideoClick: (VideoFeedItem) -> Unit,
+    onPlayAll: (List<PlayQueueItem>, Int) -> Unit = { _, _ -> },
     onPlayBackground: (VideoActionTarget) -> Unit = {},
     onPlayNext: (VideoActionTarget) -> Unit = {},
     onEnqueue: (VideoActionTarget) -> Unit = {},
@@ -233,7 +235,16 @@ fun PlaylistScreen(
                                     if (!state.isAllowed) {
                                         viewModel.openAddDialog()
                                     } else if (state.isActive && state.videos.isNotEmpty()) {
-                                        onVideoClick(state.videos.first())
+                                        val queueItems = state.videos.map { v ->
+                                            PlayQueueItem(
+                                                videoId = v.videoId.ifBlank { v.url },
+                                                title = v.title,
+                                                channelName = v.channelName,
+                                                thumbnailUrl = v.thumbnailUrl,
+                                                durationSeconds = v.durationSeconds,
+                                            )
+                                        }
+                                        onPlayAll(queueItems, 0)
                                     }
                                 },
                             )
@@ -325,7 +336,16 @@ fun PlaylistScreen(
                                         if (!state.isAllowed) {
                                             viewModel.openAddDialog()
                                         } else {
-                                            onVideoClick(video)
+                                            val queueItems = state.videos.map { v ->
+                                                PlayQueueItem(
+                                                    videoId = v.videoId.ifBlank { v.url },
+                                                    title = v.title,
+                                                    channelName = v.channelName,
+                                                    thumbnailUrl = v.thumbnailUrl,
+                                                    durationSeconds = v.durationSeconds,
+                                                )
+                                            }
+                                            onPlayAll(queueItems, index)
                                         }
                                     },
                                     onMoreOptions = {

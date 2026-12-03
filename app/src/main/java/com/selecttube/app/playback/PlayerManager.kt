@@ -284,6 +284,9 @@ class PlayerManager @Inject constructor(
     private val _queue = MutableStateFlow<List<PlayQueueItem>>(emptyList())
     val queue: StateFlow<List<PlayQueueItem>> = _queue.asStateFlow()
 
+    private val _currentQueueIndex = MutableStateFlow(-1)
+    val currentQueueIndex: StateFlow<Int> = _currentQueueIndex.asStateFlow()
+
     private val _history = MutableStateFlow<List<PlayQueueItem>>(emptyList())
     val history: StateFlow<List<PlayQueueItem>> = _history.asStateFlow()
 
@@ -340,7 +343,7 @@ class PlayerManager @Inject constructor(
                     if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo) {
                         cancelSleepTimer()
                         player.pause()
-                    } else if (_queue.value.isNotEmpty()) {
+                    } else if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
                         scope.launch {
                             playNextFromQueue()
                         }
@@ -406,7 +409,8 @@ class PlayerManager @Inject constructor(
 
         _queue.update { current ->
             if (playNext) {
-                listOf(item) + current
+                val insertIdx = (_currentQueueIndex.value + 1).coerceIn(0, current.size)
+                current.toMutableList().apply { add(insertIdx, item) }
             } else {
                 current + item
             }
@@ -415,27 +419,31 @@ class PlayerManager @Inject constructor(
 
     fun playQueue(items: List<PlayQueueItem>, startIndex: Int = 0) {
         if (items.isEmpty()) return
-        val target = items.getOrNull(startIndex) ?: items.first()
-        val remainder = items.filterIndexed { index, _ -> index != startIndex }
-        _queue.value = remainder
-        playVideo(
+        val safeIndex = startIndex.coerceIn(0, items.lastIndex)
+        val target = items[safeIndex]
+        _queue.value = items
+        _currentQueueIndex.value = safeIndex
+        playVideoInternal(
             urlOrId = target.videoId,
             initialTitle = target.title,
             initialChannel = target.channelName,
             initialThumbnail = target.thumbnailUrl,
+            fromQueueIndex = safeIndex,
         )
     }
 
     fun playNextFromQueue() {
         val currentQueue = _queue.value
-        if (currentQueue.isEmpty()) return
-        val nextItem = currentQueue.first()
-        _queue.value = currentQueue.drop(1)
-        playVideo(
+        val nextIndex = _currentQueueIndex.value + 1
+        if (nextIndex !in currentQueue.indices) return
+        val nextItem = currentQueue[nextIndex]
+        _currentQueueIndex.value = nextIndex
+        playVideoInternal(
             urlOrId = nextItem.videoId,
             initialTitle = nextItem.title,
             initialChannel = nextItem.channelName,
             initialThumbnail = nextItem.thumbnailUrl,
+            fromQueueIndex = nextIndex,
         )
     }
 
@@ -449,6 +457,21 @@ class PlayerManager @Inject constructor(
             return
         }
 
+        val currentQueue = _queue.value
+        val prevQueueIndex = _currentQueueIndex.value - 1
+        if (prevQueueIndex in currentQueue.indices) {
+            val prevItem = currentQueue[prevQueueIndex]
+            _currentQueueIndex.value = prevQueueIndex
+            playVideoInternal(
+                urlOrId = prevItem.videoId,
+                initialTitle = prevItem.title,
+                initialChannel = prevItem.channelName,
+                initialThumbnail = prevItem.thumbnailUrl,
+                fromQueueIndex = prevQueueIndex,
+            )
+            return
+        }
+
         val historyList = _history.value
         if (historyList.isEmpty()) {
             seekTo(0L)
@@ -458,23 +481,16 @@ class PlayerManager @Inject constructor(
         val prevItem = historyList.first()
         _history.value = historyList.drop(1)
 
-        // Put current video back at the front of the queue so user can skip forward again
-        currentPlaybackInfo?.let { curr ->
-            val currItem = PlayQueueItem(
-                videoId = curr.videoId,
-                title = curr.title,
-                channelName = curr.channelName,
-                thumbnailUrl = curr.thumbnailUrl,
-                durationSeconds = curr.durationSeconds,
-            )
-            _queue.update { listOf(currItem) + it }
-        }
+        // Prepend previous item into the queue at index 0 so it remains in the queue
+        _queue.update { listOf(prevItem) + it }
+        _currentQueueIndex.value = 0
 
-        playVideo(
+        playVideoInternal(
             urlOrId = prevItem.videoId,
             initialTitle = prevItem.title,
             initialChannel = prevItem.channelName,
             initialThumbnail = prevItem.thumbnailUrl,
+            fromQueueIndex = 0,
         )
     }
 
@@ -482,29 +498,51 @@ class PlayerManager @Inject constructor(
         val currentQueue = _queue.value
         if (index !in currentQueue.indices) return
         val target = currentQueue[index]
-        _queue.value = currentQueue.filterIndexed { i, _ -> i != index }
-        playVideo(
+        _currentQueueIndex.value = index
+        playVideoInternal(
             urlOrId = target.videoId,
             initialTitle = target.title,
             initialChannel = target.channelName,
             initialThumbnail = target.thumbnailUrl,
+            fromQueueIndex = index,
         )
     }
 
     fun removeQueueItem(index: Int) {
+        val currentIdx = _currentQueueIndex.value
+        if (index == currentIdx) return
         _queue.update { current ->
-            current.filterIndexed { i, _ -> i != index }
+            if (index !in current.indices) current
+            else current.filterIndexed { i, _ -> i != index }
+        }
+        if (index < currentIdx) {
+            _currentQueueIndex.update { (it - 1).coerceAtLeast(0) }
         }
     }
 
     fun clearQueue() {
-        _queue.value = emptyList()
+        val currentIdx = _currentQueueIndex.value
+        val currentQueue = _queue.value
+        if (currentIdx in currentQueue.indices) {
+            _queue.value = listOf(currentQueue[currentIdx])
+            _currentQueueIndex.value = 0
+        } else {
+            _queue.value = emptyList()
+            _currentQueueIndex.value = -1
+        }
     }
 
     fun shuffleQueue() {
+        val currentIdx = _currentQueueIndex.value
         _queue.update { current ->
-            if (current.size <= 1) current
-            else current.shuffled()
+            if (currentIdx !in current.indices) {
+                if (current.size <= 1) current else current.shuffled()
+            } else {
+                val upToCurrent = current.subList(0, currentIdx + 1)
+                val upcoming = current.subList(currentIdx + 1, current.size)
+                if (upcoming.size <= 1) current
+                else upToCurrent + upcoming.shuffled()
+            }
         }
     }
 
@@ -555,6 +593,40 @@ class PlayerManager @Inject constructor(
         initialChannel: String? = null,
         initialThumbnail: String? = null,
         startPositionMs: Long = 0L,
+    ) {
+        // Standalone playVideo resets the queue to just this video at index 0
+        val existingIdx = _currentQueueIndex.value
+        val sameAsCurrent = lastUrlOrId == urlOrId &&
+            existingIdx in _queue.value.indices &&
+            _queue.value[existingIdx].videoId == urlOrId
+        if (!sameAsCurrent) {
+            _queue.value = listOf(
+                PlayQueueItem(
+                    videoId = urlOrId,
+                    title = initialTitle.orEmpty(),
+                    channelName = initialChannel.orEmpty(),
+                    thumbnailUrl = initialThumbnail,
+                )
+            )
+            _currentQueueIndex.value = 0
+        }
+        playVideoInternal(
+            urlOrId = urlOrId,
+            initialTitle = initialTitle,
+            initialChannel = initialChannel,
+            initialThumbnail = initialThumbnail,
+            startPositionMs = startPositionMs,
+            fromQueueIndex = _currentQueueIndex.value.takeIf { it in _queue.value.indices },
+        )
+    }
+
+    private fun playVideoInternal(
+        urlOrId: String,
+        initialTitle: String? = null,
+        initialChannel: String? = null,
+        initialThumbnail: String? = null,
+        startPositionMs: Long = 0L,
+        fromQueueIndex: Int? = null,
     ) {
         netRequestCount.set(0)
         // If the same video is already loaded and no error, just ensure playing
@@ -696,6 +768,28 @@ class PlayerManager @Inject constructor(
                         videoHeight = info.videoHeight,
                     )
                 }
+
+                // Sync resolved metadata (title, channel, thumbnail, duration) into the active queue item
+                val activeIdx = _currentQueueIndex.value
+                if (activeIdx in _queue.value.indices) {
+                    _queue.update { list ->
+                        val item = list.getOrNull(activeIdx)
+                        if (item != null && (item.videoId == urlOrId || item.videoId == info.videoId)) {
+                            list.toMutableList().apply {
+                                set(
+                                    activeIdx,
+                                    item.copy(
+                                        videoId = info.videoId,
+                                        title = info.title,
+                                        channelName = info.channelName,
+                                        thumbnailUrl = info.thumbnailUrl ?: item.thumbnailUrl,
+                                        durationSeconds = if (info.durationSeconds > 0L) info.durationSeconds else item.durationSeconds,
+                                    ),
+                                )
+                            }
+                        } else list
+                    }
+                }
             } catch (e: CancellationException) {
                 // Do not surface coroutine cancellation as an error
                 throw e
@@ -713,7 +807,10 @@ class PlayerManager @Inject constructor(
     fun retry() {
         val target = lastUrlOrId ?: return
         hasRetriedExpiration = false
-        playVideo(target)
+        playVideoInternal(
+            urlOrId = target,
+            fromQueueIndex = _currentQueueIndex.value.takeIf { it in _queue.value.indices },
+        )
     }
 
     fun togglePlayPause() {
@@ -740,6 +837,8 @@ class PlayerManager @Inject constructor(
         player.skipSilenceEnabled = false
         currentPlaybackInfo = null
         lastUrlOrId = null
+        _queue.value = emptyList()
+        _currentQueueIndex.value = -1
         _playbackState.update { PlaybackState() }
     }
 
