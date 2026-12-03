@@ -1091,10 +1091,31 @@ class PlayerManager @Inject constructor(
             return
         }
 
-        val is403 = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode == 403 ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+        val httpCode = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        val is403 = httpCode == 403 ||
+            (httpCode == null && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) ||
             error.message?.contains("403") == true ||
             cause?.message?.contains("403") == true
+
+        // If an IO/HTTP error happens right at the end of a video (e.g. tail chunk EOF),
+        // advance cleanly to the next queued video instead of showing "Stream expired".
+        val dur = player.duration
+        val pos = player.currentPosition
+        val isAtVideoEnd = dur > 0L && pos >= (dur - 5_000L).coerceAtLeast(0L)
+        if (isAtVideoEnd && (is403 || httpCode == 416 || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) {
+            if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo) {
+                cancelSleepTimer()
+                player.pause()
+                return
+            }
+            if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
+                Log.w(LOG_TAG, "HTTP error at end of video (pos=$pos, dur=$dur); advancing to next video in queue.")
+                scope.launch {
+                    playNextFromQueue()
+                }
+                return
+            }
+        }
 
         if (is403 && !hasRetriedExpiration && currentPlaybackInfo != null) {
             hasRetriedExpiration = true

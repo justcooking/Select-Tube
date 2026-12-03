@@ -150,7 +150,7 @@ class AppUpdateManager @Inject constructor(
             val release = AppReleaseInfo(
                 versionName = tagName.removePrefix("v").removePrefix("V"),
                 releaseTitle = releaseTitle,
-                releaseNotes = releaseNotes.ifBlank { "Performance improvements and bug fixes." },
+                releaseNotes = formatReleaseNotes(releaseNotes),
                 apkDownloadUrl = apkUrl,
                 apkFileName = apkName ?: "SelectTube_v$tagName.apk",
                 apkSizeBytes = apkSize,
@@ -294,5 +294,41 @@ class AppUpdateManager @Inject constructor(
             if (l < c) return false
         }
         return false
+    }
+
+    /**
+     * Strips GitHub release markdown boilerplate (download links, headers, changelog URLs)
+     * so the in-app "What's New" dialog displays clean, readable bullet points.
+     */
+    private fun formatReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return "Performance improvements and bug fixes."
+
+        val linkRegex = Regex("\\[([^\\]]+)]\\([^)]+\\)")
+        val cleanedLines = raw.lines()
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("Download APK:", ignoreCase = true) &&
+                    !line.contains("Direct Download", ignoreCase = true) &&
+                    !line.contains("Download SelectTube", ignoreCase = true) &&
+                    !line.startsWith("Full Changelog", ignoreCase = true) &&
+                    !line.startsWith("**Full Changelog", ignoreCase = true) &&
+                    !line.matches(Regex("^#{1,6}\\s*SelectTube\\s+v?\\d.*$", RegexOption.IGNORE_CASE))
+            }
+            .map { line ->
+                var clean = line.replace(linkRegex, "$1")
+                    .replace("**", "")
+                    .replace(Regex("^#{1,6}\\s*"), "")
+                    .trim()
+                if (clean.startsWith("- ") || clean.startsWith("* ")) {
+                    clean = "• " + clean.drop(2).trim()
+                }
+                clean
+            }
+            .filter { it.isNotBlank() }
+
+        return cleanedLines.joinToString("\n").ifBlank {
+            "Performance improvements and bug fixes."
+        }
     }
 }

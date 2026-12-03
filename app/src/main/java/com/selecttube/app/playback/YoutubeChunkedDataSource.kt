@@ -73,10 +73,14 @@ class YoutubeChunkedDataSource(
         totalBytesRemaining = dataSpec.length
 
         // Open the first chunk
-        openNextChunk(isFirstChunk = true)
+        val openedFirst = openNextChunk(isFirstChunk = true)
 
         opened = true
         transferStarted(dataSpec)
+
+        if (!openedFirst) {
+            return 0L
+        }
 
         return if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
             dataSpec.length
@@ -133,8 +137,8 @@ class YoutubeChunkedDataSource(
             val host = chunkUri.host.orEmpty()
             onRequestLogged?.invoke(host, e.responseCode, ttfbMs)
 
-            // If we get 416 (Range Not Satisfiable) on a subsequent chunk, we reached EOF
-            if (e.responseCode == 416 && !isFirstChunk) {
+            // If we get 416 (Range Not Satisfiable) on a subsequent chunk, or at non-zero offset (EOF), we reached EOF
+            if (e.responseCode == 416 && (!isFirstChunk || currentPosition > 0L)) {
                 bytesRemainingInCurrentChunk = 0
                 return false
             }

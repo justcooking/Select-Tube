@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -47,6 +49,34 @@ jobs:
           mkdir -p release-assets
           cp app/build/outputs/apk/release/app-release.apk "release-assets/SelectTube-${{ github.ref_name }}.apk"
 
+      - name: Extract Release Notes
+        id: notes
+        run: |
+          TAG="${{ github.ref_name }}"
+          BODY=""
+          if [ -f CHANGELOG.md ]; then
+            BODY=$(awk -v tag="$TAG" '
+              $0 ~ "^## " tag "([[:space:]]|$)" { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md | sed -e '/./,$!d' -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          fi
+          if [ -z "$BODY" ]; then
+            PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+            if [ -n "$PREV_TAG" ]; then
+              BODY=$(git log "${PREV_TAG}..${TAG}" --pretty=format:"- %s")
+            else
+              BODY=$(git log -n 5 --pretty=format:"- %s")
+            fi
+          fi
+          {
+            echo "body<<EOF_NOTES"
+            echo "$BODY"
+            echo ""
+            echo "Download APK: https://github.com/justcooking/Select-Tube/releases/download/${TAG}/SelectTube-${TAG}.apk"
+            echo "EOF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -54,10 +84,6 @@ jobs:
           tag_name: ${{ github.ref_name }}
           draft: false
           prerelease: false
-          generate_release_notes: true
-          body: |
-            ### SelectTube ${{ github.ref_name }}
-
-            #### Direct Download
-            - **[Download SelectTube-${{ github.ref_name }}.apk](https://github.com/justcooking/Select-Tube/releases/download/${{ github.ref_name }}/SelectTube-${{ github.ref_name }}.apk)**
+          generate_release_notes: false
+          body: ${{ steps.notes.outputs.body }}
           files: "release-assets/SelectTube-${{ github.ref_name }}.apk"
