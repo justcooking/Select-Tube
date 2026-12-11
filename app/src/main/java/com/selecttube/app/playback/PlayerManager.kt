@@ -4,8 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
@@ -203,8 +205,9 @@ class PlayerManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
 
-    // In-memory map of videoId -> PlayableStream
+    // In-memory map of videoId -> PlayableStream and ResolvedPlaybackInfo
     private val streamMap = ConcurrentHashMap<String, PlayableStream>()
+    private val resolvedInfoMap = ConcurrentHashMap<String, ResolvedPlaybackInfo>()
 
     // Request counter for logging the first three data requests of each video
     private val netRequestCount = AtomicInteger(0)
@@ -298,6 +301,11 @@ class PlayerManager @Inject constructor(
     private var lastUrlOrId: String? = null
     private var hasRetriedExpiration = false
     private var resolveJob: Job? = null
+    private var preloadJob: Job? = null
+    private var preloadedQueueIndex: Int? = null
+
+    private var resolveWakeLock: PowerManager.WakeLock? = null
+    private var resolveWifiLock: WifiManager.WifiLock? = null
 
     // Persistent MediaController connection to PlaybackService so MediaSessionService
     // registers the session and drives the system media notification.
@@ -377,17 +385,108 @@ class PlayerManager @Inject constructor(
                     }
                 }
             }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val newId = mediaItem?.mediaId ?: return
+                if (newId == currentPlaybackInfo?.videoId) return
+                val nextInfo = resolvedInfoMap[newId] ?: return
+
+                // Save previous video to history
+                currentPlaybackInfo?.let { prev ->
+                    if (prev.videoId.isNotBlank() && prev.videoId != nextInfo.videoId) {
+                        val prevItem = PlayQueueItem(
+                            videoId = prev.videoId,
+                            title = prev.title,
+                            channelName = prev.channelName,
+                            thumbnailUrl = prev.thumbnailUrl,
+                            durationSeconds = prev.durationSeconds,
+                        )
+                        _history.update { current ->
+                            (listOf(prevItem) + current.filter { it.videoId != prev.videoId }).take(50)
+                        }
+                    }
+                }
+
+                // Advance queue index to the transitioned item
+                val nextIdx = preloadedQueueIndex?.takeIf {
+                    it in _queue.value.indices && _queue.value[it].videoId == nextInfo.videoId
+                } ?: run {
+                    val cur = _currentQueueIndex.value
+                    val candidate = cur + 1
+                    if (candidate in _queue.value.indices && _queue.value[candidate].videoId == nextInfo.videoId) {
+                        candidate
+                    } else {
+                        _queue.value.indexOfFirst { it.videoId == nextInfo.videoId }
+                    }
+                }
+                if (nextIdx in _queue.value.indices) {
+                    _currentQueueIndex.value = nextIdx
+                }
+                preloadedQueueIndex = null
+                currentPlaybackInfo = nextInfo
+                lastUrlOrId = nextInfo.videoId
+                hasRetriedExpiration = false
+
+                // If end-of-video sleep timer was active and ExoPlayer auto-transitioned, pause immediately
+                if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo &&
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    cancelSleepTimer()
+                    player.pause()
+                }
+
+                val quality = when (val s = nextInfo.stream) {
+                    is PlayableStream.Adaptive -> s.videoQuality
+                    is PlayableStream.Progressive -> s.quality
+                }
+                val audioTrackLabel = when (nextInfo.stream) {
+                    is PlayableStream.Adaptive -> nextInfo.stream.audioTrack ?: nextInfo.audioTrack
+                    is PlayableStream.Progressive -> nextInfo.audioTrack
+                }
+
+                player.setPlaylistMetadata(mediaItem.mediaMetadata)
+
+                // Reset subtitles to off on new video
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .build()
+
+                _playbackState.update {
+                    it.copy(
+                        playbackInfo = nextInfo,
+                        isResolving = false,
+                        error = null,
+                        videoQuality = quality,
+                        audioTrack = audioTrackLabel,
+                        selectedSubtitle = null,
+                        currentPositionMs = 0L,
+                        durationMs = (nextInfo.durationSeconds * 1000L).coerceAtLeast(0L),
+                        videoWidth = nextInfo.videoWidth,
+                        videoHeight = nextInfo.videoHeight,
+                    )
+                }
+
+                syncQueueItemMetadata(nextIdx, nextInfo)
+                Log.d(LOG_TAG, "Gapless transition to queued video: ${nextInfo.title} (idx=$nextIdx)")
+            }
         })
 
-        // Periodic ticker for current position
+        // Periodic ticker for current position & pre-resolving the next queued video
         scope.launch {
             while (isActive) {
                 if (player.isPlaying) {
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    val dur = player.duration.coerceAtLeast(0L)
                     _playbackState.update {
                         it.copy(
-                            currentPositionMs = player.currentPosition.coerceAtLeast(0L),
-                            durationMs = player.duration.coerceAtLeast(0L),
+                            currentPositionMs = pos,
+                            durationMs = dur,
                         )
+                    }
+                    if (dur > 0L && (dur - pos) <= 25_000L) {
+                        maybePreloadNextInQueue()
                     }
                 }
                 delay(500)
@@ -415,6 +514,7 @@ class PlayerManager @Inject constructor(
                 current + item
             }
         }
+        invalidatePreloadedNext()
     }
 
     fun playQueue(items: List<PlayQueueItem>, startIndex: Int = 0) {
@@ -518,6 +618,7 @@ class PlayerManager @Inject constructor(
         if (index < currentIdx) {
             _currentQueueIndex.update { (it - 1).coerceAtLeast(0) }
         }
+        invalidatePreloadedNext()
     }
 
     fun clearQueue() {
@@ -530,6 +631,7 @@ class PlayerManager @Inject constructor(
             _queue.value = emptyList()
             _currentQueueIndex.value = -1
         }
+        invalidatePreloadedNext()
     }
 
     fun shuffleQueue() {
@@ -544,6 +646,7 @@ class PlayerManager @Inject constructor(
                 else upToCurrent + upcoming.shuffled()
             }
         }
+        invalidatePreloadedNext()
     }
 
     fun startSleepTimer(minutes: Int) {
@@ -660,16 +763,20 @@ class PlayerManager @Inject constructor(
         lastUrlOrId = urlOrId
         hasRetriedExpiration = false
         resolveJob?.cancel()
+        invalidatePreloadedNext()
 
-        if (_playbackState.value.isBackgroundOnly) {
+        val preserveBackgroundOnly = fromQueueIndex != null && _playbackState.value.isBackgroundOnly
+        if (_playbackState.value.isBackgroundOnly && !preserveBackgroundOnly) {
             player.trackSelectionParameters = player.trackSelectionParameters
                 .buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 .build()
         }
 
-        player.stop()
-        player.clearMediaItems()
+        if (fromQueueIndex == null) {
+            player.stop()
+            player.clearMediaItems()
+        }
 
         val initialMetadata = MediaMetadata.Builder()
             .setTitle(initialTitle ?: currentPlaybackInfo?.title ?: "Loading...")
@@ -702,6 +809,7 @@ class PlayerManager @Inject constructor(
                 isResolving = true,
                 error = null,
                 playbackInfo = placeholderInfo,
+                isBackgroundOnly = preserveBackgroundOnly,
                 playbackSpeed = prev.playbackSpeed,
                 skipSilenceEnabled = prev.skipSilenceEnabled,
             )
@@ -710,9 +818,11 @@ class PlayerManager @Inject constructor(
         startPlaybackService()
 
         resolveJob = scope.launch {
+            acquireResolutionLocks()
             try {
                 val info = streamResolver.resolveStream(urlOrId)
                 currentPlaybackInfo = info
+                resolvedInfoMap[info.videoId] = info
                 val quality = when (val s = info.stream) {
                     is PlayableStream.Adaptive -> s.videoQuality
                     is PlayableStream.Progressive -> s.quality
@@ -770,25 +880,10 @@ class PlayerManager @Inject constructor(
                 }
 
                 // Sync resolved metadata (title, channel, thumbnail, duration) into the active queue item
-                val activeIdx = _currentQueueIndex.value
-                if (activeIdx in _queue.value.indices) {
-                    _queue.update { list ->
-                        val item = list.getOrNull(activeIdx)
-                        if (item != null && (item.videoId == urlOrId || item.videoId == info.videoId)) {
-                            list.toMutableList().apply {
-                                set(
-                                    activeIdx,
-                                    item.copy(
-                                        videoId = info.videoId,
-                                        title = info.title,
-                                        channelName = info.channelName,
-                                        thumbnailUrl = info.thumbnailUrl ?: item.thumbnailUrl,
-                                        durationSeconds = if (info.durationSeconds > 0L) info.durationSeconds else item.durationSeconds,
-                                    ),
-                                )
-                            }
-                        } else list
-                    }
+                syncQueueItemMetadata(_currentQueueIndex.value, info)
+
+                if (info.durationSeconds in 1L..25L) {
+                    maybePreloadNextInQueue()
                 }
             } catch (e: CancellationException) {
                 // Do not surface coroutine cancellation as an error
@@ -800,6 +895,8 @@ class PlayerManager @Inject constructor(
                         error = e.localizedMessage ?: "Failed to resolve video stream.",
                     )
                 }
+            } finally {
+                releaseResolutionLocks()
             }
         }
     }
@@ -825,6 +922,8 @@ class PlayerManager @Inject constructor(
     fun stop() {
         cancelSleepTimer()
         resolveJob?.cancel()
+        invalidatePreloadedNext()
+        releaseResolutionLocks()
         if (_playbackState.value.isBackgroundOnly) {
             player.trackSelectionParameters = player.trackSelectionParameters
                 .buildUpon()
@@ -837,9 +936,143 @@ class PlayerManager @Inject constructor(
         player.skipSilenceEnabled = false
         currentPlaybackInfo = null
         lastUrlOrId = null
+        resolvedInfoMap.clear()
         _queue.value = emptyList()
         _currentQueueIndex.value = -1
         _playbackState.update { PlaybackState() }
+    }
+
+    private fun syncQueueItemMetadata(index: Int, info: ResolvedPlaybackInfo) {
+        if (index !in _queue.value.indices) return
+        _queue.update { list ->
+            val item = list.getOrNull(index)
+            if (item != null) {
+                list.toMutableList().apply {
+                    set(
+                        index,
+                        item.copy(
+                            videoId = info.videoId,
+                            title = info.title,
+                            channelName = info.channelName,
+                            thumbnailUrl = info.thumbnailUrl ?: item.thumbnailUrl,
+                            durationSeconds = if (info.durationSeconds > 0L) info.durationSeconds else item.durationSeconds,
+                        ),
+                    )
+                }
+            } else list
+        }
+    }
+
+    private fun invalidatePreloadedNext() {
+        preloadJob?.cancel()
+        preloadJob = null
+        preloadedQueueIndex = null
+        val curMediaIdx = player.currentMediaItemIndex
+        if (curMediaIdx >= 0 && player.mediaItemCount > curMediaIdx + 1) {
+            player.removeMediaItems(curMediaIdx + 1, player.mediaItemCount)
+        }
+    }
+
+    private fun maybePreloadNextInQueue() {
+        val nextIndex = _currentQueueIndex.value + 1
+        val currentQueue = _queue.value
+        if (nextIndex !in currentQueue.indices) return
+        if (preloadedQueueIndex == nextIndex) return
+        if (preloadJob?.isActive == true) return
+        if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo) return
+
+        val nextItem = currentQueue[nextIndex]
+        preloadedQueueIndex = nextIndex
+
+        preloadJob = scope.launch {
+            acquireResolutionLocks()
+            try {
+                val nextInfo = streamResolver.resolveStream(nextItem.videoId)
+                // Verify queue didn't change while resolving
+                if (_currentQueueIndex.value + 1 != nextIndex ||
+                    _queue.value.getOrNull(nextIndex)?.videoId != nextItem.videoId
+                ) {
+                    preloadedQueueIndex = null
+                    return@launch
+                }
+
+                resolvedInfoMap[nextInfo.videoId] = nextInfo
+                streamMap[nextInfo.videoId] = nextInfo.stream
+
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(nextInfo.title)
+                    .setArtist(nextInfo.channelName)
+                    .setArtworkUri(nextInfo.thumbnailUrl?.let { Uri.parse(it) })
+                    .build()
+
+                val mediaItem = MediaItem.Builder()
+                    .setMediaId(nextInfo.videoId)
+                    .setUri(Uri.parse(nextInfo.originalUrl))
+                    .setMediaMetadata(metadata)
+                    .build()
+
+                val curMediaIdx = player.currentMediaItemIndex
+                if (curMediaIdx >= 0 && player.mediaItemCount > curMediaIdx + 1) {
+                    player.removeMediaItems(curMediaIdx + 1, player.mediaItemCount)
+                }
+                player.addMediaItem(mediaItem)
+                Log.d(LOG_TAG, "Preloaded next queued video for gapless transition: ${nextInfo.title}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "Preload of next queued video failed: ${e.message}")
+                preloadedQueueIndex = null
+            } finally {
+                releaseResolutionLocks()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireResolutionLocks() {
+        try {
+            if (resolveWakeLock == null) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                resolveWakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SelectTube:StreamResolve")
+                    ?.apply { setReferenceCounted(false) }
+            }
+            resolveWakeLock?.let { wl ->
+                if (!wl.isHeld) wl.acquire(60_000L)
+            }
+        } catch (_: Throwable) {
+            // Non-fatal
+        }
+
+        try {
+            if (resolveWifiLock == null) {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                resolveWifiLock = wm?.createWifiLock(mode, "SelectTube:WifiResolve")
+                    ?.apply { setReferenceCounted(false) }
+            }
+            resolveWifiLock?.let { wfl ->
+                if (!wfl.isHeld) wfl.acquire()
+            }
+        } catch (_: Throwable) {
+            // Non-fatal
+        }
+    }
+
+    private fun releaseResolutionLocks() {
+        try {
+            resolveWakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Throwable) {
+            // Non-fatal
+        }
+        try {
+            resolveWifiLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Throwable) {
+            // Non-fatal
+        }
     }
 
     fun setPlaybackSpeed(speed: Float) {
