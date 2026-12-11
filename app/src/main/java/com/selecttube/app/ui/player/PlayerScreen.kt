@@ -1951,9 +1951,21 @@ fun PlayerScreen(
                                             Spacer(modifier = Modifier.width(8.dp))
                                         }
 
+                                        val clampedValue = current.coerceIn(0f, duration)
+                                        val scrubberState = remember(duration) {
+                                            androidx.compose.material3.SliderState(
+                                                value = clampedValue,
+                                                trackRange = 0f..duration,
+                                            )
+                                        }
+                                        if (scrubPositionMs == null) {
+                                            scrubberState.value = clampedValue
+                                        }
+
                                         Slider(
-                                            value = current.coerceIn(0f, duration),
+                                            state = scrubberState,
                                             onValueChange = {
+                                                scrubberState.value = it
                                                 scrubPositionMs = it.toLong()
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
@@ -1964,7 +1976,6 @@ fun PlayerScreen(
                                                     lastUserInteractionTime = System.currentTimeMillis()
                                                 }
                                             },
-                                            valueRange = 0f..duration,
                                             thumb = {
                                                 Spacer(modifier = Modifier.size(10.dp))
                                             },
@@ -1976,10 +1987,7 @@ fun PlayerScreen(
                                                 ) {
                                                     val trackHeight = size.height
                                                     val trackCornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                                                    val range = sliderState.valueRange.endInclusive - sliderState.valueRange.start
-                                                    val fraction = if (range > 0f) {
-                                                        ((sliderState.value - sliderState.valueRange.start) / range).coerceIn(0f, 1f)
-                                                    } else 0f
+                                                    val fraction = sliderState.coercedValueAsFraction.coerceIn(0f, 1f)
 
                                                     // Inactive background track
                                                     drawRoundRect(
