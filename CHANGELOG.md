@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.9
+- Upgraded the underlying Android build toolchain, Kotlin, Room, Hilt, and Compose / Material3 libraries for better stability and performance
+
 ## v1.0.8
 - Fixed queue playback stopping when the screen is off or app is in the background by preloading the next video for gapless transitions and holding wake/Wi-Fi locks during resolution
 - Updated app launcher icon and media notification icon
