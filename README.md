@@ -2,8 +2,9 @@
 
 [![Download APK](https://img.shields.io/badge/Download-APK%20(v1.0.8)-2979FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/justcooking/Select-Tube/releases/download/v1.0.8/SelectTube-v1.0.8.apk)
 [![Release](https://img.shields.io/github/v/release/justcooking/Select-Tube?style=for-the-badge&color=success)](https://github.com/justcooking/Select-Tube/releases/latest)
+[![Website](https://img.shields.io/badge/Website-select%20tube-0D0E14?style=for-the-badge&logo=githubpages&logoColor=white)](https://justcooking.github.io/Select-Tube/)
 
-> 📲 **[Click here to download SelectTube v1.0.8 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.0.8/SelectTube-v1.0.8.apk)** directly to your Android phone!
+> 📲 **[Click here to download SelectTube v1.0.8 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.0.8/SelectTube-v1.0.8.apk)** directly to your Android phone, or visit the **[Select Tube Website](https://justcooking.github.io/Select-Tube/)** (source in [`docs/`](docs/)).
 
 A strictly curated, subscription-only YouTube client for Android. Select Tube shows videos **only** from channels and playlists you explicitly approve — everywhere in the app. There are no algorithmic recommendations, no trending pages, no comment rabbit holes, and zero ads.
 
