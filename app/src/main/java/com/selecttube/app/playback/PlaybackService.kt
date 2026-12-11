@@ -31,7 +31,10 @@ class PlaybackService : MediaSessionService() {
             val player = playerManager.player
             // When the user dismisses the notification while paused, Media3 stops the player
             // (STATE_IDLE). We stop the service so it doesn't linger as a background process.
-            if (playbackState == Player.STATE_IDLE && !player.playWhenReady) {
+            if (playbackState == Player.STATE_IDLE &&
+                !player.playWhenReady &&
+                !playerManager.playbackState.value.isResolving
+            ) {
                 Log.d(LOG_TAG, "PlaybackService: player IDLE and not playing → stopSelf()")
                 stopSelf()
             }
@@ -127,8 +130,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = playerManager.player
-        if (!player.playWhenReady || player.mediaItemCount == 0 ||
-            player.playbackState == Player.STATE_ENDED
+        val isResolving = playerManager.playbackState.value.isResolving
+        if (!isResolving && (!player.playWhenReady || player.mediaItemCount == 0 ||
+            player.playbackState == Player.STATE_ENDED)
         ) {
             Log.d(LOG_TAG, "PlaybackService.onTaskRemoved: not playing → stopSelf()")
             stopSelf()
@@ -173,7 +177,7 @@ class PlaybackService : MediaSessionService() {
             Notification.Builder(this)
         }
         return builder
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
             .setContentText("Loading…")
             .setOngoing(true)
