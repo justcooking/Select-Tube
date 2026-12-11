@@ -54,14 +54,14 @@
 
     if (apk && apk.browser_download_url) {
       downloadBtn.href = apk.browser_download_url;
-      downloadLabel.textContent = `Download APK (${tag})`;
+      downloadLabel.textContent = `Download for Android (${tag})`;
     } else if (data.html_url) {
       downloadBtn.href = data.html_url;
       downloadLabel.textContent = `Download (${tag})`;
     }
 
     const sizeText = apk && apk.size ? ` · ${formatBytes(apk.size)}` : "";
-    releaseMeta.textContent = `Android 8.0+${sizeText} · Signed APK · GPLv3 Open Source`;
+    releaseMeta.textContent = `Android 8.0 and up${sizeText} · Free & Open Source · No Ads`;
 
     const notes = parseNotes(data.body);
     if (notes.length > 0) {
