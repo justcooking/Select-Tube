@@ -352,9 +352,7 @@ class PlayerManager @Inject constructor(
                         cancelSleepTimer()
                         player.pause()
                     } else if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
-                        scope.launch {
-                            playNextFromQueue()
-                        }
+                        playNextFromQueue()
                     }
                 }
             }

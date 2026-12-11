@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.10
+- Fixed the media notification disappearing or not updating when advancing to the next queued video in the background
+- Updated the app launcher icon to remove muted background tiles
+
 ## v1.0.9
 - Upgraded the underlying Android build toolchain, Kotlin, Room, Hilt, and Compose / Material3 libraries for better stability and performance
 

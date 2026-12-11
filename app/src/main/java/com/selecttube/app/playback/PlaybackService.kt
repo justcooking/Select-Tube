@@ -106,17 +106,18 @@ class PlaybackService : MediaSessionService() {
      * We never return early here — doing so blocks the update and leaves the placeholder visible.
      */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        val shouldStayForeground = startInForegroundRequired ||
+            playerManager.playbackState.value.isResolving ||
+            (session.player.playWhenReady && session.player.playbackState != Player.STATE_IDLE)
         Log.d(
             LOG_TAG,
             "PlaybackService.onUpdateNotification called with title: '${session.player.mediaMetadata.title}', " +
-                "startInForegroundRequired=$startInForegroundRequired",
+                "startInForegroundRequired=$startInForegroundRequired, shouldStayForeground=$shouldStayForeground",
         )
 
-        // Always let the default provider run. It will call startForeground() internally when
-        // startInForegroundRequired is true, using NOTIFICATION_ID and CHANNEL_ID that we
-        // configured above — the same IDs the placeholder uses, so it replaces rather than
-        // adding a second notification.
-        super.onUpdateNotification(session, startInForegroundRequired)
+        // Keep the service in foreground while resolving or advancing to the next queued video
+        // so Android 12+ doesn't block notification updates during background transitions.
+        super.onUpdateNotification(session, shouldStayForeground)
 
         // If we promoted with a placeholder but super did not yet set isForegroundStarted
         // (because we track it ourselves), mark it now so we don't post the placeholder again.
