@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.8
+- Fixed queue playback stopping when the screen is off or app is in the background by preloading the next video for gapless transitions and holding wake/Wi-Fi locks during resolution
+- Updated app launcher icon and media notification icon
+
 ## v1.0.7
 - Fixed playback error ("Stream expired") at the end of videos in a playlist so Play All advances smoothly to the next video
 - Added clean, human-readable "What's New" release notes in the in-app update dialog
