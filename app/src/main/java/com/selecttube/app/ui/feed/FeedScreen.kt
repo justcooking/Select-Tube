@@ -1,14 +1,20 @@
 package com.selecttube.app.ui.feed
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,9 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
@@ -35,8 +44,7 @@ import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,9 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -69,29 +74,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
+import com.selecttube.app.ui.common.DockDestination
+import com.selecttube.app.ui.common.FloatingDock
+import com.selecttube.app.ui.common.SelectTubeNavRail
+import com.selecttube.app.ui.common.SelectTubeTabRow
 import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.VideoItemCard
-import com.selecttube.app.ui.theme.Accent
-import com.selecttube.app.ui.theme.Hairline
-import com.selecttube.app.ui.theme.TextMuted
-import com.selecttube.app.ui.theme.TextSecondary
+import com.selecttube.app.ui.common.formatDuration
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.tactileClickable
 import com.selecttube.app.ui.update.UpdateDialog
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,6 +136,9 @@ fun FeedScreen(
     var showCreateLocalPlaylistDialog by remember { mutableStateOf(false) }
     var newLocalPlaylistName by remember { mutableStateOf("") }
 
+    val colors = SelectTubeTheme.colors
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+
     val assignedPlaylistIds by produceState<List<String>>(
         initialValue = emptyList(),
         key1 = activeAddToPlaylistTarget?.videoId,
@@ -140,15 +159,25 @@ fun FeedScreen(
         }
     }
 
+    // Most recent unfinished video for the editorial "Continue Watching" hero
+    val resumeCandidate = remember(watchHistory) {
+        watchHistory.firstOrNull { item ->
+            val totalMs = item.durationSeconds * 1000L
+            if (totalMs <= 0L) return@firstOrNull false
+            val progress = item.lastPositionMs.toFloat() / totalMs.toFloat()
+            item.lastPositionMs > 5_000L && progress in 0.02f..0.94f
+        }
+    }
+
     UpdateDialog(
         state = updateState,
         onDismiss = viewModel::dismissUpdate,
-        onDownload = viewModel::downloadUpdate,
-        onInstall = viewModel::installUpdate,
+        onDownload = viewModel::downloadAndInstallUpdate,
+        onCancelDownload = viewModel::cancelDownload,
         onRetry = viewModel::retryUpdate,
     )
 
-    // Create Playlist — ModalBottomSheet instead of AlertDialog
+    // Create Playlist — ModalBottomSheet
     if (showCreateLocalPlaylistDialog) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -157,7 +186,7 @@ fun FeedScreen(
                 newLocalPlaylistName = ""
             },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            containerColor = colors.surface1,
         ) {
             Column(
                 modifier = Modifier
@@ -168,7 +197,7 @@ fun FeedScreen(
                 Text(
                     text = "New Playlist",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.textPrimary,
                 )
                 OutlinedTextField(
                     value = newLocalPlaylistName,
@@ -198,6 +227,10 @@ fun FeedScreen(
                             }
                         },
                         enabled = newLocalPlaylistName.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent,
+                        ),
                         modifier = Modifier.weight(1f),
                     ) { Text("Create") }
                 }
@@ -224,7 +257,7 @@ fun FeedScreen(
                         uploadTimestamp = 0L,
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
-                    )
+                    ),
                 )
             },
             onPlayInBackground = {
@@ -263,230 +296,547 @@ fun FeedScreen(
     }
 
     val totalPlaylistsCount = localPlaylists.size + state.playlists.size
+    val dockDestinations = remember(totalPlaylistsCount, watchHistory.size) {
+        listOf(
+            DockDestination("Feed", Icons.Default.Subscriptions),
+            DockDestination("Playlists", Icons.Default.PlaylistPlay, badgeCount = totalPlaylistsCount),
+            DockDestination("Recents", Icons.Default.History, badgeCount = watchHistory.size),
+        )
+    }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Select Tube") },
-                actions = {
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Default.Search, contentDescription = "Search")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    actionIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
-            )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.background,
-                tonalElevation = 0.dp,
-            ) {
-                val colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor   = Accent,
-                    selectedTextColor   = Accent,
-                    indicatorColor      = Accent.copy(alpha = 0.12f),
-                    unselectedIconColor = TextMuted,
-                    unselectedTextColor = TextMuted,
-                )
-                NavigationBarItem(
-                    selected = selectedFeedTab == 0,
-                    onClick = { selectedFeedTab = 0 },
-                    colors = colors,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.Subscriptions,
-                            contentDescription = "Channels Feed",
-                        )
-                    },
-                    label = { Text("Feed") },
-                )
-                NavigationBarItem(
-                    selected = selectedFeedTab == 1,
-                    onClick = { selectedFeedTab = 1 },
-                    colors = colors,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.PlaylistPlay,
-                            contentDescription = "Playlists",
-                        )
-                    },
-                    label = {
-                        Text(if (totalPlaylistsCount > 0) "Playlists ($totalPlaylistsCount)" else "Playlists")
-                    },
-                )
-                NavigationBarItem(
-                    selected = selectedFeedTab == 2,
-                    onClick = { selectedFeedTab = 2 },
-                    colors = colors,
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = "Recents",
-                        )
-                    },
-                    label = {
-                        Text(if (watchHistory.isNotEmpty()) "Recents (${watchHistory.size})" else "Recents")
-                    },
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(colors.surface0)) {
+        val isWideScreen = maxWidth >= 600.dp
+        val gridColumns = when {
+            maxWidth >= 900.dp -> 3
+            maxWidth >= 600.dp -> 2
+            else               -> 1
+        }
+        val listBottomPadding = if (isWideScreen) 96.dp else 112.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (isWideScreen) {
+                SelectTubeNavRail(
+                    destinations  = dockDestinations,
+                    selectedIndex = selectedFeedTab,
+                    onSelect      = { selectedFeedTab = it },
                 )
             }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            when (selectedFeedTab) {
-                0 -> {
-                    PullToRefreshBox(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = { viewModel.refresh() },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        when {
-                            state.isLoading && state.videos.isEmpty() -> {
-                                // Shimmer skeleton placeholders
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 80.dp),
-                                ) {
-                                    items(6) {
-                                        ShimmerVideoCard()
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                                    }
-                                }
-                            }
 
-                            !state.hasActiveChannels -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Scaffold(
+                    modifier       = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    containerColor = colors.surface0,
+                    topBar         = {
+                        TopAppBar(
+                            scrollBehavior = scrollBehavior,
+                            title = {
+                                Text(
+                                    text  = "Select Tube",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = colors.textPrimary,
+                                )
+                            },
+                            actions = {
+                                IconButton(
+                                    onClick  = onOpenSearch,
+                                    modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
                                 ) {
-                                    Text(
-                                        text = "No channels selected",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "Go to Settings to add channels.\nOnly videos from your selected channels will appear here.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        textAlign = TextAlign.Center,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Icon(
+                                        imageVector        = Icons.Default.Search,
+                                        contentDescription = "Search",
+                                        tint               = colors.textPrimary,
                                     )
                                 }
-                            }
-
-                            state.videos.isEmpty() && !state.isLoading -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                IconButton(
+                                    onClick  = onOpenSettings,
+                                    modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
                                 ) {
-                                    if (state.channelErrors.isNotEmpty()) {
-                                        ChannelErrorsSection(errors = state.channelErrors)
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                    }
-                                    Text(
-                                        text = "No videos found",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "No videos available from your active channels yet.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        textAlign = TextAlign.Center,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Icon(
+                                        imageVector        = Icons.Default.Settings,
+                                        contentDescription = "Settings",
+                                        tint               = colors.textPrimary,
                                     )
                                 }
-                            }
-
-                            else -> {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 80.dp),
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor         = colors.surface0,
+                                scrolledContainerColor = colors.surface0.copy(alpha = 0.96f),
+                                titleContentColor      = colors.textPrimary,
+                            ),
+                        )
+                    },
+                ) { innerPadding ->
+                    AnimatedContent(
+                        targetState    = selectedFeedTab,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label          = "feedTabContent",
+                        modifier       = Modifier
+                            .fillMaxSize()
+                            .padding(top = innerPadding.calculateTopPadding()),
+                    ) { tab ->
+                        when (tab) {
+                            0 -> {
+                                PullToRefreshBox(
+                                    isRefreshing = state.isRefreshing,
+                                    onRefresh    = { viewModel.refresh() },
+                                    modifier     = Modifier.fillMaxSize(),
                                 ) {
-                                    if (state.channelErrors.isNotEmpty()) {
-                                        item(key = "feed_errors") {
-                                            ChannelErrorsSection(
-                                                errors = state.channelErrors,
-                                                modifier = Modifier.padding(16.dp),
+                                    when {
+                                        state.isLoading && state.videos.isEmpty() -> {
+                                            LazyVerticalGrid(
+                                                columns               = GridCells.Fixed(gridColumns),
+                                                modifier              = Modifier.fillMaxSize(),
+                                                contentPadding        = PaddingValues(top = 8.dp, bottom = listBottomPadding),
+                                                verticalArrangement   = Arrangement.spacedBy(SelectTubeSpacing.FeedCardGap),
+                                                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                                            ) {
+                                                items(6) { ShimmerVideoCard() }
+                                            }
+                                        }
+
+                                        !state.hasActiveChannels -> {
+                                            EmptyStateBlock(
+                                                title       = "No channels selected",
+                                                description = "Open Settings to approve channels. Only videos from your chosen channels appear here.",
+                                                actionLabel = "Open Settings",
+                                                onAction    = onOpenSettings,
                                             )
                                         }
-                                    }
 
-                                    items(
-                                        items = state.videos,
-                                        key = { it.videoId.ifBlank { it.url } },
-                                        contentType = { "video_item" },
-                                    ) { video ->
-                                        val videoKey = video.videoId.ifBlank { video.url }
-                                        val target = remember(video) {
-                                            VideoActionTarget(
-                                                videoId = videoKey,
-                                                title = video.title,
-                                                channelName = video.channelName,
-                                                channelId = video.channelId.orEmpty(),
-                                                thumbnailUrl = video.thumbnailUrl,
-                                                durationSeconds = video.durationSeconds,
-                                            )
+                                        state.videos.isEmpty() && !state.isLoading -> {
+                                            Column(
+                                                modifier            = Modifier
+                                                    .fillMaxSize()
+                                                    .verticalScroll(rememberScrollState())
+                                                    .padding(32.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                if (state.channelErrors.isNotEmpty()) {
+                                                    ChannelErrorsSection(errors = state.channelErrors)
+                                                    Spacer(modifier = Modifier.height(16.dp))
+                                                }
+                                                Text(
+                                                    text  = "No videos found",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = colors.textPrimary,
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Text(
+                                                    text      = "No videos available from your active channels yet.",
+                                                    style     = MaterialTheme.typography.bodyMedium,
+                                                    textAlign = TextAlign.Center,
+                                                    color     = colors.textSecondary,
+                                                )
+                                            }
                                         }
-                                        VideoItemCard(
-                                            title = video.title,
-                                            channelName = video.channelName,
-                                            thumbnailUrl = video.thumbnailUrl,
-                                            durationSeconds = video.durationSeconds,
-                                            uploadDateText = video.uploadDateText,
-                                            watchProgress = watchProgressMap[videoKey] ?: 0f,
-                                            onClick = { onVideoClick(video) },
-                                            onMoreOptions = { activeActionTarget = target },
-                                        )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                                        else -> {
+                                            val groupedFeed = remember(state.videos) {
+                                                groupVideosEditorially(state.videos)
+                                            }
+
+                                            LazyVerticalGrid(
+                                                columns               = GridCells.Fixed(gridColumns),
+                                                modifier              = Modifier.fillMaxSize(),
+                                                contentPadding        = PaddingValues(top = 6.dp, bottom = listBottomPadding),
+                                                verticalArrangement   = Arrangement.spacedBy(SelectTubeSpacing.FeedCardGap),
+                                                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                                            ) {
+                                                if (state.channelErrors.isNotEmpty()) {
+                                                    item(
+                                                        key  = "feed_errors",
+                                                        span = { GridItemSpan(gridColumns) },
+                                                    ) {
+                                                        ChannelErrorsSection(
+                                                            errors   = state.channelErrors,
+                                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                                        )
+                                                    }
+                                                }
+
+                                                if (resumeCandidate != null) {
+                                                    item(
+                                                        key  = "continue_watching_hero",
+                                                        span = { GridItemSpan(gridColumns) },
+                                                    ) {
+                                                        ContinueWatchingHero(
+                                                            item    = resumeCandidate,
+                                                            onClick = { onRecentVideoClick(resumeCandidate) },
+                                                        )
+                                                    }
+                                                }
+
+                                                groupedFeed.forEach { section ->
+                                                    item(
+                                                        key  = "header_${section.header}",
+                                                        span = { GridItemSpan(gridColumns) },
+                                                    ) {
+                                                        EditorialSectionHeader(title = section.header)
+                                                    }
+
+                                                    items(
+                                                        items       = section.videos,
+                                                        key         = { it.videoId.ifBlank { it.url } },
+                                                        contentType = { "video_item" },
+                                                    ) { video ->
+                                                        val videoKey = video.videoId.ifBlank { video.url }
+                                                        val target = remember(video) {
+                                                            VideoActionTarget(
+                                                                videoId         = videoKey,
+                                                                title           = video.title,
+                                                                channelName     = video.channelName,
+                                                                channelId       = video.channelId.orEmpty(),
+                                                                thumbnailUrl    = video.thumbnailUrl,
+                                                                durationSeconds = video.durationSeconds,
+                                                            )
+                                                        }
+                                                        VideoItemCard(
+                                                            title           = video.title,
+                                                            channelName     = video.channelName,
+                                                            thumbnailUrl    = video.thumbnailUrl,
+                                                            durationSeconds = video.durationSeconds,
+                                                            uploadDateText  = video.uploadDateText,
+                                                            watchProgress   = watchProgressMap[videoKey] ?: 0f,
+                                                            onClick         = { onVideoClick(video) },
+                                                            onMoreOptions   = { activeActionTarget = target },
+                                                        )
+                                                    }
+                                                }
+
+                                                // Calm finite-feed finish line
+                                                item(
+                                                    key  = "caught_up_footer",
+                                                    span = { GridItemSpan(gridColumns) },
+                                                ) {
+                                                    CaughtUpFooter()
+                                                }
+                                            }
+                                        }
                                     }
                                 }
+                            }
+
+                            1 -> {
+                                PlaylistsFeedView(
+                                    youtubePlaylists      = state.playlists,
+                                    localPlaylists        = localPlaylists,
+                                    bottomPadding         = listBottomPadding,
+                                    onPlaylistClick       = onPlaylistClick,
+                                    onLocalPlaylistClick  = onLocalPlaylistClick,
+                                    onAddPlaylist         = onAddPlaylist,
+                                    onCreateLocalPlaylist = {
+                                        newLocalPlaylistName = ""
+                                        showCreateLocalPlaylistDialog = true
+                                    },
+                                    onDeleteLocalPlaylist = viewModel::deleteLocalPlaylist,
+                                )
+                            }
+
+                            2 -> {
+                                RecentsView(
+                                    history        = watchHistory,
+                                    onVideoClick   = onRecentVideoClick,
+                                    onDeleteItem   = viewModel::deleteHistoryItem,
+                                    onClearHistory = viewModel::clearWatchHistory,
+                                    onMoreOptions  = { target -> activeActionTarget = target },
+                                )
                             }
                         }
                     }
                 }
 
-                1 -> {
-                    PlaylistsFeedView(
-                        youtubePlaylists = state.playlists,
-                        localPlaylists = localPlaylists,
-                        onPlaylistClick = onPlaylistClick,
-                        onLocalPlaylistClick = onLocalPlaylistClick,
-                        onAddPlaylist = onAddPlaylist,
-                        onCreateLocalPlaylist = {
-                            newLocalPlaylistName = ""
-                            showCreateLocalPlaylistDialog = true
-                        },
-                        onDeleteLocalPlaylist = viewModel::deleteLocalPlaylist,
+                // Floating frosted monochrome dock on compact screens
+                if (!isWideScreen) {
+                    FloatingDock(
+                        destinations  = dockDestinations,
+                        selectedIndex = selectedFeedTab,
+                        onSelect      = { selectedFeedTab = it },
+                        modifier      = Modifier.align(Alignment.BottomCenter),
                     )
+                }
+            }
+        }
+    }
+}
+
+// ── Editorial Feed Grouping ──────────────────────────────────────────────────
+
+private data class FeedSection(
+    val header: String,
+    val videos: List<VideoFeedItem>,
+)
+
+private fun groupVideosEditorially(videos: List<VideoFeedItem>): List<FeedSection> {
+    if (videos.isEmpty()) return emptyList()
+
+    val now = System.currentTimeMillis()
+    val oneDayMs = TimeUnit.DAYS.toMillis(1)
+    val twoDaysMs = TimeUnit.DAYS.toMillis(2)
+    val weekMs = TimeUnit.DAYS.toMillis(7)
+
+    val today = mutableListOf<VideoFeedItem>()
+    val yesterday = mutableListOf<VideoFeedItem>()
+    val thisWeek = mutableListOf<VideoFeedItem>()
+    val archive = mutableListOf<VideoFeedItem>()
+
+    for (v in videos) {
+        val bucket = when {
+            v.uploadTimestamp > 0L -> {
+                val age = (now - v.uploadTimestamp).coerceAtLeast(0L)
+                when {
+                    age < oneDayMs  -> 0
+                    age < twoDaysMs -> 1
+                    age < weekMs    -> 2
+                    else            -> 3
+                }
+            }
+            else -> {
+                val text = v.uploadDateText.orEmpty().lowercase()
+                when {
+                    "second" in text || "minute" in text || "hour" in text || "just now" in text || "today" in text -> 0
+                    "1 day" in text || "yesterday" in text -> 1
+                    "day" in text -> 2
+                    else -> 3
+                }
+            }
+        }
+        when (bucket) {
+            0 -> today.add(v)
+            1 -> yesterday.add(v)
+            2 -> thisWeek.add(v)
+            else -> archive.add(v)
+        }
+    }
+
+    return buildList {
+        if (today.isNotEmpty()) add(FeedSection("TODAY · ${today.size} NEW", today))
+        if (yesterday.isNotEmpty()) add(FeedSection("YESTERDAY", yesterday))
+        if (thisWeek.isNotEmpty()) add(FeedSection("EARLIER THIS WEEK", thisWeek))
+        if (archive.isNotEmpty()) add(FeedSection("ARCHIVE", archive))
+    }
+}
+
+@Composable
+private fun EditorialSectionHeader(title: String) {
+    val colors = SelectTubeTheme.colors
+    Row(
+        modifier          = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text  = title,
+            style = SelectTubeTextStyles.SectionHeader,
+            color = colors.textMuted,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        HorizontalDivider(
+            modifier  = Modifier.weight(1f),
+            thickness = SelectTubeSpacing.HairlineWidth,
+            color     = colors.hairline,
+        )
+    }
+}
+
+@Composable
+private fun ContinueWatchingHero(
+    item: WatchHistoryEntity,
+    onClick: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    val context = LocalContext.current
+    val totalMs = item.durationSeconds * 1000L
+    val progress = if (totalMs > 0L) (item.lastPositionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val remainingSec = ((totalMs - item.lastPositionMs).coerceAtLeast(0L)) / 1000L
+    val remainingLabel = when {
+        remainingSec >= 3600 -> "${remainingSec / 3600}h ${(remainingSec % 3600) / 60}m left"
+        remainingSec >= 60   -> "${remainingSec / 60}m left"
+        else                 -> "${remainingSec}s left"
+    }
+
+    val cardShape = RoundedCornerShape(SelectTubeRadius.Card)
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text  = "CONTINUE WATCHING",
+            style = SelectTubeTextStyles.SectionHeader,
+            color = colors.textMuted,
+        )
+
+        Surface(
+            shape    = cardShape,
+            color    = colors.surface1,
+            modifier = Modifier
+                .fillMaxWidth()
+                .hairlineBorder(shape = cardShape, color = colors.hairlineStrong)
+                .tactileClickable(onClick = onClick),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier          = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(116.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(thumbShape)
+                            .background(Color.Black)
+                            .hairlineBorder(shape = thumbShape, color = colors.hairline),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!item.thumbnailUrl.isNullOrBlank()) {
+                            val req = remember(item.thumbnailUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(item.thumbnailUrl)
+                                    .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model              = req,
+                                contentDescription = item.title,
+                                contentScale       = ContentScale.Crop,
+                                modifier           = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier         = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(Color(0xCC09090B))
+                                .hairlineBorder(
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = Color.White.copy(alpha = 0.22f),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector        = Icons.Default.PlayArrow,
+                                contentDescription = "Resume",
+                                tint               = Color(0xFFF2F0EB),
+                                modifier           = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text     = item.title,
+                            style    = MaterialTheme.typography.titleSmall,
+                            color    = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text     = "${item.channelName} · $remainingLabel",
+                            style    = MaterialTheme.typography.labelSmall,
+                            color    = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
-                2 -> {
-                    RecentsView(
-                        history = watchHistory,
-                        onVideoClick = onRecentVideoClick,
-                        onDeleteItem = viewModel::deleteHistoryItem,
-                        onClearHistory = viewModel::clearWatchHistory,
-                        onMoreOptions = { target -> activeActionTarget = target },
+                // Bottom progress hairline
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .background(colors.hairline),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .background(colors.accent),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaughtUpFooter() {
+    val colors = SelectTubeTheme.colors
+    Column(
+        modifier            = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        HorizontalDivider(
+            modifier  = Modifier.width(40.dp),
+            thickness = SelectTubeSpacing.HairlineWidth,
+            color     = colors.hairlineStrong,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text  = "YOU'RE ALL CAUGHT UP",
+            style = SelectTubeTextStyles.SectionHeader,
+            color = colors.textMuted,
+        )
+        Text(
+            text      = "Finite feed · Only your chosen channels.",
+            style     = MaterialTheme.typography.bodySmall,
+            color     = colors.textMuted.copy(alpha = 0.75f),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun EmptyStateBlock(
+    title: String,
+    description: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val colors = SelectTubeTheme.colors
+    Column(
+        modifier            = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text  = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text      = description,
+            style     = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color     = colors.textSecondary,
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = onAction,
+                colors  = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor   = colors.onAccent,
+                ),
+            ) {
+                Text(actionLabel)
             }
         }
     }
@@ -498,38 +848,36 @@ private fun ChannelErrorsSection(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier            = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         errors.forEach { (channelName, error) ->
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
+            Surface(
+                color    = MaterialTheme.colorScheme.errorContainer,
+                shape    = RoundedCornerShape(SelectTubeRadius.Input),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier              = Modifier.padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment     = Alignment.Top,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Warning,
+                        imageVector        = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint               = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier           = Modifier.size(18.dp),
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
-                            text = "Could not load $channelName",
+                            text  = "Could not load $channelName",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Text(
-                            text = error,
+                            text  = error,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
                         )
                     }
                 }
@@ -546,12 +894,14 @@ private enum class PlaylistFilter {
 private fun PlaylistsFeedView(
     youtubePlaylists: List<PlaylistItemUiState>,
     localPlaylists: List<LocalPlaylistWithCount>,
+    bottomPadding: androidx.compose.ui.unit.Dp,
     onPlaylistClick: (PlaylistItemUiState) -> Unit,
     onLocalPlaylistClick: (LocalPlaylistWithCount) -> Unit,
     onAddPlaylist: () -> Unit,
     onCreateLocalPlaylist: () -> Unit,
     onDeleteLocalPlaylist: (String) -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     var selectedFilter by rememberSaveable { mutableStateOf(PlaylistFilter.ALL) }
     var playlistToDelete by remember { mutableStateOf<LocalPlaylistWithCount?>(null) }
 
@@ -565,7 +915,7 @@ private fun PlaylistsFeedView(
                     onClick = {
                         playlistToDelete?.let { onDeleteLocalPlaylist(it.id) }
                         playlistToDelete = null
-                    }
+                    },
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
@@ -583,130 +933,105 @@ private fun PlaylistsFeedView(
     val hasAny = (showLocal && localPlaylists.isNotEmpty()) || (showYouTube && youtubePlaylists.isNotEmpty())
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Filter bar — clean text tabs with underline active indicator
-        val filters = listOf(
-            PlaylistFilter.ALL        to "All (${localPlaylists.size + youtubePlaylists.size})",
-            PlaylistFilter.MY_PLAYLISTS to "My Playlists (${localPlaylists.size})",
-            PlaylistFilter.YOUTUBE    to "YouTube (${youtubePlaylists.size})",
+        // Unified spring-animated tab bar
+        val filterTabs = listOf(
+            "All (${localPlaylists.size + youtubePlaylists.size})",
+            "Mine (${localPlaylists.size})",
+            "YouTube (${youtubePlaylists.size})",
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 0.dp),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            filters.forEach { (filter, label) ->
-                val selected = selectedFilter == filter
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { selectedFilter = filter }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) Accent else TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .height(2.dp)
-                                .fillMaxWidth(0.6f)
-                                .background(
-                                    color = if (selected) Accent else androidx.compose.ui.graphics.Color.Transparent,
-                                    shape = RoundedCornerShape(1.dp),
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        SelectTubeTabRow(
+            tabs          = filterTabs,
+            selectedIndex = selectedFilter.ordinal,
+            onTabSelected = { selectedFilter = PlaylistFilter.entries[it] },
+        )
 
-        // Action creation buttons
+        // Monochrome action bar
         Row(
-            modifier = Modifier
+            modifier              = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Button(
-                onClick = onCreateLocalPlaylist,
+                onClick  = onCreateLocalPlaylist,
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor   = colors.onAccent,
+                ),
+                shape    = RoundedCornerShape(SelectTubeRadius.Input),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text("New Playlist")
             }
             OutlinedButton(
-                onClick = onAddPlaylist,
+                onClick  = onAddPlaylist,
+                border   = BorderStroke(SelectTubeSpacing.HairlineWidth, colors.hairlineStrong),
+                colors   = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+                shape    = RoundedCornerShape(SelectTubeRadius.Input),
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("YouTube Playlist")
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("YouTube")
             }
         }
 
         if (!hasAny) {
             Box(
-                modifier = Modifier
+                modifier         = Modifier
                     .fillMaxSize()
                     .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlaylistPlay,
+                        imageVector        = Icons.Default.PlaylistPlay,
                         contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier           = Modifier.size(56.dp),
+                        tint               = colors.textMuted,
                     )
                     Text(
-                        text = when (selectedFilter) {
+                        text  = when (selectedFilter) {
                             PlaylistFilter.MY_PLAYLISTS -> "No Custom Playlists"
-                            PlaylistFilter.YOUTUBE -> "No YouTube Playlists"
-                            PlaylistFilter.ALL -> "No Playlists Added"
+                            PlaylistFilter.YOUTUBE      -> "No YouTube Playlists"
+                            PlaylistFilter.ALL          -> "No Playlists Added"
                         },
                         style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
                     )
                     Text(
-                        text = "Create your own custom playlists or import playlists from YouTube to watch without distraction.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text      = "Create your own custom playlists or import playlists from YouTube to watch without distraction.",
+                        style     = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color     = colors.textSecondary,
                     )
                 }
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier            = Modifier.fillMaxSize(),
+                contentPadding      = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (showLocal && localPlaylists.isNotEmpty()) {
                     if (selectedFilter == PlaylistFilter.ALL) {
                         item(key = "local_playlists_header") {
                             Text(
-                                text = "My Playlists (${localPlaylists.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                text  = "MY PLAYLISTS · ${localPlaylists.size}",
+                                style = SelectTubeTextStyles.SectionHeader,
+                                color = colors.textMuted,
                             )
                         }
                     }
                     items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
                         LocalPlaylistCard(
                             playlist = playlist,
-                            onClick = { onLocalPlaylistClick(playlist) },
+                            onClick  = { onLocalPlaylistClick(playlist) },
                             onDelete = { playlistToDelete = playlist },
                         )
                     }
@@ -715,19 +1040,18 @@ private fun PlaylistsFeedView(
                 if (showYouTube && youtubePlaylists.isNotEmpty()) {
                     if (selectedFilter == PlaylistFilter.ALL) {
                         item(key = "yt_playlists_header") {
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "YouTube Playlists (${youtubePlaylists.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text  = "YOUTUBE PLAYLISTS · ${youtubePlaylists.size}",
+                                style = SelectTubeTextStyles.SectionHeader,
+                                color = colors.textMuted,
                             )
                         }
                     }
                     items(youtubePlaylists, key = { "yt_${it.playlistId}" }) { playlist ->
                         PlaylistFeedCard(
                             playlist = playlist,
-                            onClick = {
+                            onClick  = {
                                 if (playlist.isActive) {
                                     onPlaylistClick(playlist)
                                 }
@@ -746,62 +1070,82 @@ private fun LocalPlaylistCard(
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
+    val cardShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
-    Card(
+    Surface(
+        shape    = cardShape,
+        color    = colors.surface1,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        ),
+            .hairlineBorder(shape = cardShape, color = colors.hairline)
+            .tactileClickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
+                modifier         = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
                 if (!playlist.thumbnailUrl.isNullOrBlank()) {
+                    val req = remember(playlist.thumbnailUrl) {
+                        ImageRequest.Builder(context)
+                            .data(playlist.thumbnailUrl)
+                            .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                            .build()
+                    }
                     AsyncImage(
-                        model = playlist.thumbnailUrl,
+                        model              = req,
                         contentDescription = playlist.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale       = ContentScale.Crop,
+                        modifier           = Modifier.fillMaxSize(),
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.QueueMusic,
+                        imageVector        = Icons.Default.QueueMusic,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(56.dp),
+                        tint               = colors.textMuted,
+                        modifier           = Modifier.size(48.dp),
                     )
                 }
 
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.4f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))),
+                        ),
+                )
+
                 Surface(
-                    color = Color.Black.copy(alpha = 0.8f),
-                    shape = RoundedCornerShape(4.dp),
+                    color    = Color(0xD909090B),
+                    shape    = badgeShape,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier          = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.QueueMusic,
+                            imageVector        = Icons.Default.QueueMusic,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
+                            tint               = Color(0xFFF2F0EB),
+                            modifier           = Modifier.size(13.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${playlist.videoCount} videos",
-                            color = Color.White,
+                            text  = "${playlist.videoCount} videos",
+                            color = Color(0xFFF2F0EB),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -809,47 +1153,51 @@ private fun LocalPlaylistCard(
             }
 
             Row(
-                modifier = Modifier
+                modifier              = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment     = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = playlist.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        text     = playlist.name,
+                        style    = MaterialTheme.typography.titleMedium,
+                        color    = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Custom Playlist",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
+                        text  = "CUSTOM PLAYLIST",
+                        style = SelectTubeTextStyles.SectionHeader,
+                        color = colors.textMuted,
                     )
                 }
 
                 Box {
-                    IconButton(onClick = { showMenu = true }) {
+                    IconButton(
+                        onClick  = { showMenu = true },
+                        modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.MoreVert,
+                            imageVector        = Icons.Default.MoreVert,
                             contentDescription = "Playlist options",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint               = colors.textMuted,
+                            modifier           = Modifier.size(18.dp),
                         )
                     }
                     DropdownMenu(
-                        expanded = showMenu,
+                        expanded         = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
+                            text        = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.Delete,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint               = MaterialTheme.colorScheme.error,
                                 )
                             },
                             onClick = {
@@ -869,61 +1217,71 @@ private fun PlaylistFeedCard(
     playlist: PlaylistItemUiState,
     onClick: () -> Unit,
 ) {
-    Card(
+    val colors = SelectTubeTheme.colors
+    val context = LocalContext.current
+    val cardShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
+    Surface(
+        shape    = cardShape,
+        color    = colors.surface1,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        ),
+            .hairlineBorder(shape = cardShape, color = colors.hairline)
+            .tactileClickable(enabled = playlist.isActive, onClick = onClick),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
+                modifier         = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
                 if (playlist.thumbnailUrl != null) {
+                    val req = remember(playlist.thumbnailUrl) {
+                        ImageRequest.Builder(context)
+                            .data(playlist.thumbnailUrl)
+                            .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                            .build()
+                    }
                     AsyncImage(
-                        model = playlist.thumbnailUrl,
+                        model              = req,
                         contentDescription = playlist.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale       = ContentScale.Crop,
+                        modifier           = Modifier.fillMaxSize(),
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Default.PlaylistPlay,
+                        imageVector        = Icons.Default.PlaylistPlay,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(56.dp),
+                        tint               = colors.textMuted,
+                        modifier           = Modifier.size(48.dp),
                     )
                 }
 
-                // Video count overlay badge
                 Surface(
-                    color = Color.Black.copy(alpha = 0.8f),
-                    shape = RoundedCornerShape(4.dp),
+                    color    = Color(0xD909090B),
+                    shape    = badgeShape,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier          = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PlaylistPlay,
+                            imageVector        = Icons.Default.PlaylistPlay,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
+                            tint               = Color(0xFFF2F0EB),
+                            modifier           = Modifier.size(13.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${playlist.videoCount} videos",
-                            color = Color.White,
+                            text  = "${playlist.videoCount} videos",
+                            color = Color(0xFFF2F0EB),
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -932,33 +1290,35 @@ private fun PlaylistFeedCard(
 
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    text     = playlist.name,
+                    style    = MaterialTheme.typography.titleMedium,
+                    color    = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier              = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment     = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = playlist.uploaderName ?: "Unknown Creator",
+                        text  = playlist.uploaderName ?: "Unknown Creator",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                     )
 
                     if (!playlist.isActive && playlist.remainingCountdown != null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = MaterialTheme.shapes.small,
+                            color    = colors.surface2,
+                            shape    = badgeShape,
+                            modifier = Modifier.hairlineBorder(shape = badgeShape, color = colors.hairlineStrong),
                         ) {
                             Text(
-                                text = playlist.remainingCountdown,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
+                                text     = playlist.remainingCountdown,
+                                style    = MaterialTheme.typography.labelSmall,
+                                color    = colors.warning,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
                     }

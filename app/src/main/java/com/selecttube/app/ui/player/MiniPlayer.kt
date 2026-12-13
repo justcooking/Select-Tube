@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,25 +42,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.selecttube.app.playback.PlaybackState
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
 
 /**
- * Docked mini player shown at the bottom of the screen across Feed and Settings.
- *
- * Features:
- * - Small video preview (live PlayerView with thumbnail fallback)
- * - Video title and channel name
- * - Play/Pause and Close (X) controls
- * - Progress bar across the top
- * - Tapping or swiping up expands back to the full player screen without restarting playback
+ * Floating monochrome mini-player capsule designed to sit seamlessly above the FloatingDock.
+ * Features a 0.5dp hairline border, 2dp bone-white progress hairline, haptic feedback,
+ * and swipe-up-to-expand gesture.
  */
 @Composable
 fun MiniPlayer(
@@ -73,6 +75,9 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val info = playbackState.playbackInfo ?: return
+    val colors = SelectTubeTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
 
     val progress = if (playbackState.durationMs > 0L) {
         (playbackState.currentPositionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -84,154 +89,180 @@ fun MiniPlayer(
     val draggableState = rememberDraggableState { delta ->
         accumulatedDrag += delta
         if (accumulatedDrag < -20f) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onExpand()
             accumulatedDrag = 0f
         }
     }
 
-    Surface(
-        onClick = onExpand,
+    val capsuleShape = RoundedCornerShape(18.dp)
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .draggable(
-                state = draggableState,
-                orientation = Orientation.Vertical,
-                onDragStopped = { accumulatedDrag = 0f },
-            ),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            // Progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                if (progress > 0f) {
+        Surface(
+            onClick         = onExpand,
+            shape           = capsuleShape,
+            color           = colors.surface1.copy(alpha = 0.96f),
+            shadowElevation = 10.dp,
+            modifier        = Modifier
+                .fillMaxWidth()
+                .hairlineBorder(shape = capsuleShape, color = colors.hairlineStrong)
+                .draggable(
+                    state         = draggableState,
+                    orientation   = Orientation.Vertical,
+                    onDragStopped = { accumulatedDrag = 0f },
+                ),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier          = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Hairline-framed live preview / thumbnail
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(fraction = progress)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Small video preview / thumbnail container
-                Box(
-                    modifier = Modifier
-                        .width(96.dp)
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!info.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = info.thumbnailUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-
-                    if (!playbackState.isBackgroundOnly) {
-                        AndroidView(
-                            factory = { ctx ->
-                                PlayerView(ctx).apply {
-                                    this.player = player
-                                    useController = false
-                                }
-                            },
-                            update = { playerView ->
-                                if (playerView.player != player) {
-                                    playerView.player = player
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-
-                    if (playbackState.isResolving || playbackState.isBuffering) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.4f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.White,
+                            .width(86.dp)
+                            .height(48.dp)
+                            .clip(thumbShape)
+                            .background(Color.Black)
+                            .hairlineBorder(shape = thumbShape, color = colors.hairline),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!info.thumbnailUrl.isNullOrBlank()) {
+                            val req = remember(info.thumbnailUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(info.thumbnailUrl)
+                                    .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model              = req,
+                                contentDescription = null,
+                                contentScale       = ContentScale.Crop,
+                                modifier           = Modifier.fillMaxSize(),
                             )
                         }
+
+                        if (!playbackState.isBackgroundOnly) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    PlayerView(ctx).apply {
+                                        this.player = player
+                                        useController = false
+                                    }
+                                },
+                                update = { playerView ->
+                                    if (playerView.player != player) {
+                                        playerView.player = player
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+
+                        if (playbackState.isResolving || playbackState.isBuffering) {
+                            Box(
+                                modifier         = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier    = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color       = colors.accent,
+                                )
+                            }
+                        }
                     }
-                }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
-                // Title and Channel Name
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = info.title.ifBlank { "Playing video" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (info.channelName.isNotBlank()) {
+                    // Title & Channel
+                    Column(
+                        modifier            = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Text(
-                            text = info.channelName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text     = info.title.ifBlank { "Playing video" },
+                            style    = MaterialTheme.typography.titleSmall,
+                            color    = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (info.channelName.isNotBlank()) {
+                            Text(
+                                text     = info.channelName,
+                                style    = MaterialTheme.typography.bodySmall,
+                                color    = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // Play / Pause (48dp target)
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
+                        modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+                    ) {
+                        Icon(
+                            imageVector        = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                            tint               = colors.textPrimary,
+                            modifier           = Modifier.size(24.dp),
+                        )
+                    }
+
+                    // Close (48dp target)
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClose()
+                        },
+                        modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+                    ) {
+                        Icon(
+                            imageVector        = Icons.Filled.Close,
+                            contentDescription = "Close",
+                            tint               = colors.textMuted,
+                            modifier           = Modifier.size(20.dp),
+                        )
                     }
                 }
 
-                // Play / Pause button
-                IconButton(onClick = onTogglePlayPause) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-
-                // Close (X) button
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier.size(24.dp),
-                    )
+                // Bottom 2dp monochrome progress hairline
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(colors.hairline),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction = progress)
+                                .fillMaxHeight()
+                                .background(colors.accent),
+                        )
+                    }
                 }
             }
-
-            // Inset spacer so the surface background extends cleanly behind the system navigation bar
-            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
+
+        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }

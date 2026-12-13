@@ -3,12 +3,14 @@ package com.selecttube.app.ui.common
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,21 +22,32 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.selecttube.app.ui.theme.Accent
-import com.selecttube.app.ui.theme.TextMuted
-import com.selecttube.app.ui.theme.TextSecondary
+import coil.request.ImageRequest
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubePreviews
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.pressScale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -49,112 +62,157 @@ fun VideoItemCard(
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = SelectTubeTheme.colors
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .pressScale(interactionSource = interactionSource)
+            .semantics(mergeDescendants = true) {}
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = onMoreOptions,
-            ),
+                interactionSource = interactionSource,
+                indication        = null,
+                onClick           = onClick,
+                onLongClick       = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMoreOptions()
+                },
+            )
+            .padding(horizontal = SelectTubeSpacing.Lg),
     ) {
-        // ── Thumbnail (16:9, full-bleed) ───────────────────────────────────
+        // ── 16:9 Hairline-Framed Thumbnail ──────────────────────────────────
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(shape = thumbShape, color = colors.hairline),
             contentAlignment = Alignment.Center,
         ) {
             if (!thumbnailUrl.isNullOrBlank()) {
+                val request = remember(thumbnailUrl) {
+                    ImageRequest.Builder(context)
+                        .data(thumbnailUrl)
+                        .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                        .build()
+                }
                 AsyncImage(
-                    model = thumbnailUrl,
+                    model              = request,
                     contentDescription = title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
+                    modifier           = Modifier.fillMaxSize(),
+                    contentScale       = ContentScale.Crop,
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Default.PlayCircleOutline,
+                    imageVector        = Icons.Default.PlayCircleOutline,
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = TextMuted,
+                    modifier           = Modifier.size(40.dp),
+                    tint               = colors.textMuted,
                 )
             }
 
-            // Duration badge — crisp, tabular, bottom-right
+            // Bottom gradient scrim so duration pill & progress bar stay crisp on bright frames
+            if (durationSeconds > 0 || watchProgress > 0.02f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.42f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.48f)),
+                            ),
+                        ),
+                )
+            }
+
+            // Precision monospace duration pill
             if (durationSeconds > 0) {
                 Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color.Black.copy(alpha = 0.80f),
+                    shape    = badgeShape,
+                    color    = Color(0xD909090B),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
                 ) {
                     Text(
-                        text = formatDuration(durationSeconds),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
+                        text     = formatDuration(durationSeconds),
+                        style    = MaterialTheme.typography.labelSmall,
+                        color    = Color(0xFFF2F0EB),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
 
-            // Watch-progress bar — Accent red at bottom edge
+            // Monochrome bone-white watch progress hairline
             if (watchProgress > 0.02f) {
-                LinearProgressIndicator(
-                    progress = { watchProgress.coerceIn(0f, 1f) },
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .align(Alignment.BottomCenter),
-                    color = Accent,
-                    trackColor = Color.White.copy(alpha = 0.20f),
-                )
+                        .height(2.5.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(watchProgress.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .background(Color(0xFFF2F0EB)),
+                    )
+                }
             }
         }
 
-        // ── Metadata row ──────────────────────────────────────────────────
+        // ── Metadata Row (48dp accessible hit target for MoreVert) ──────────
         Row(
-            modifier = Modifier
+            modifier              = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 12.dp),
+                .padding(top = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+            verticalAlignment     = Alignment.Top,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp),
+            ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text     = title,
+                    style    = MaterialTheme.typography.titleSmall,
+                    color    = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                // Channel • date in a single line
                 val subtitle = buildString {
                     append(channelName)
-                    if (!uploadDateText.isNullOrBlank()) append(" • $uploadDateText")
+                    if (!uploadDateText.isNullOrBlank()) append(" · $uploadDateText")
                 }
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    text     = subtitle,
+                    style    = MaterialTheme.typography.bodySmall,
+                    color    = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            // 36dp touch target, 18dp icon
             IconButton(
-                onClick = onMoreOptions,
-                modifier = Modifier.size(36.dp),
+                onClick  = onMoreOptions,
+                modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector        = Icons.Default.MoreVert,
                     contentDescription = "More options",
-                    tint = TextMuted,
-                    modifier = Modifier.size(18.dp),
+                    tint               = colors.textMuted,
+                    modifier           = Modifier.size(18.dp),
                 )
             }
         }
@@ -170,5 +228,23 @@ internal fun formatDuration(durationSeconds: Long): String {
         String.format("%d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format("%d:%02d", minutes, seconds)
+    }
+}
+
+@SelectTubePreviews
+@Composable
+private fun VideoItemCardPreview() {
+    SelectTubeTheme {
+        VideoItemCard(
+            title           = "Dieter Rams & The Architecture of Quiet Hardware",
+            channelName     = "Industrial Archive",
+            thumbnailUrl    = null,
+            durationSeconds = 1482L,
+            uploadDateText  = "3 hours ago",
+            watchProgress   = 0.42f,
+            onClick         = {},
+            onMoreOptions   = {},
+            modifier        = Modifier.padding(vertical = 12.dp),
+        )
     }
 }

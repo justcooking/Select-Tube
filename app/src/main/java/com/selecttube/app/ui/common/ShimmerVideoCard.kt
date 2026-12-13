@@ -26,11 +26,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
-import com.selecttube.app.ui.theme.Surface1
-import com.selecttube.app.ui.theme.Surface2
+import com.selecttube.app.ui.theme.SelectTubePreviews
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
 
 @Composable
 fun ShimmerVideoCard(modifier: Modifier = Modifier) {
+    val colors = SelectTubeTheme.colors
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translateX by transition.animateFloat(
         initialValue = -600f,
@@ -43,32 +47,38 @@ fun ShimmerVideoCard(modifier: Modifier = Modifier) {
     )
 
     val shimmerBrush = Brush.linearGradient(
-        colors = listOf(Surface1, Surface2, Surface1),
+        colors = listOf(colors.surface1, colors.surface2, colors.surface1),
         start  = Offset(translateX, 0f),
-        end    = Offset(translateX + 400f, 0f),
+        end    = Offset(translateX + 420f, 0f),
     )
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        // Thumbnail placeholder
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = SelectTubeSpacing.Lg),
+    ) {
+        // 16:9 Thumbnail placeholder matching VideoItemCard geometry
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .background(shimmerBrush),
+                .clip(thumbShape)
+                .background(shimmerBrush)
+                .hairlineBorder(shape = thumbShape, color = colors.hairline),
         )
 
         // Details row placeholder
         Row(
-            modifier = Modifier
+            modifier          = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                // Title lines
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.9f)
+                        .fillMaxWidth(0.88f)
                         .height(14.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(shimmerBrush),
@@ -76,27 +86,27 @@ fun ShimmerVideoCard(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(shimmerBrush),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.4f)
+                        .fillMaxWidth(0.58f)
                         .height(12.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(shimmerBrush),
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(shimmerBrush),
             )
         }
+    }
+}
+
+@SelectTubePreviews
+@Composable
+private fun ShimmerVideoCardPreview() {
+    SelectTubeTheme {
+        ShimmerVideoCard(modifier = Modifier.padding(vertical = 12.dp))
     }
 }
