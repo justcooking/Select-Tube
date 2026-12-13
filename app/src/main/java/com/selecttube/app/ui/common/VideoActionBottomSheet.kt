@@ -1,7 +1,6 @@
 package com.selecttube.app.ui.common
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,20 +25,29 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.tactileClickable
 
 data class VideoActionTarget(
     val videoId: String,
@@ -63,41 +71,52 @@ fun VideoActionBottomSheet(
     onAddToPlaylist: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = SelectTubeTheme.colors
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = null,
+        sheetState       = sheetState,
+        containerColor   = colors.surface1,
+        contentColor     = colors.textPrimary,
+        dragHandle       = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(vertical = 12.dp),
+                .padding(vertical = 14.dp),
         ) {
-            // Video Header preview
+            // Hairline-framed video header preview
             Row(
-                modifier = Modifier
+                modifier          = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
+                    modifier         = Modifier
                         .width(100.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(thumbShape)
+                        .background(Color.Black)
+                        .hairlineBorder(shape = thumbShape, color = colors.hairline),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (!video.thumbnailUrl.isNullOrBlank()) {
+                        val req = remember(video.thumbnailUrl) {
+                            ImageRequest.Builder(context)
+                                .data(video.thumbnailUrl)
+                                .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                                .build()
+                        }
                         AsyncImage(
-                            model = video.thumbnailUrl,
+                            model              = req,
                             contentDescription = video.title,
-                            modifier = Modifier.size(width = 100.dp, height = 56.dp),
-                            contentScale = ContentScale.Crop,
+                            modifier           = Modifier.size(width = 100.dp, height = 56.dp),
+                            contentScale       = ContentScale.Crop,
                         )
                     }
                 }
@@ -106,17 +125,17 @@ fun VideoActionBottomSheet(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        text     = video.title,
+                        style    = MaterialTheme.typography.titleSmall,
+                        color    = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = video.channelName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text     = video.channelName,
+                        style    = MaterialTheme.typography.bodySmall,
+                        color    = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -124,24 +143,26 @@ fun VideoActionBottomSheet(
             }
 
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                modifier  = Modifier.padding(vertical = 8.dp),
+                thickness = SelectTubeSpacing.HairlineWidth,
+                color     = colors.hairline,
             )
 
-            // Actions
             ActionMenuItem(
-                icon = Icons.Default.PlayArrow,
-                title = "Play in player",
+                icon    = Icons.Default.PlayArrow,
+                title   = "Play in player",
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onPlayInPlayer()
                     onDismiss()
                 },
             )
 
             ActionMenuItem(
-                icon = Icons.Default.Headphones,
-                title = "Play in background",
+                icon    = Icons.Default.Headphones,
+                title   = "Play in background",
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onPlayInBackground()
                     onDismiss()
                 },
@@ -149,27 +170,29 @@ fun VideoActionBottomSheet(
 
             if (isCurrentlyPlaying) {
                 ActionMenuItem(
-                    icon = Icons.Default.PlaylistPlay,
-                    title = "Play next",
+                    icon    = Icons.Default.PlaylistPlay,
+                    title   = "Play next",
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onPlayNext()
                         onDismiss()
                     },
                 )
-
                 ActionMenuItem(
-                    icon = Icons.Default.PlaylistAdd,
-                    title = "Add to queue",
+                    icon    = Icons.Default.PlaylistAdd,
+                    title   = "Add to queue",
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEnqueue()
                         onDismiss()
                     },
                 )
             } else {
                 ActionMenuItem(
-                    icon = Icons.Default.PlaylistAdd,
-                    title = "Enqueue",
+                    icon    = Icons.Default.PlaylistAdd,
+                    title   = "Enqueue",
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onEnqueue()
                         onDismiss()
                     },
@@ -177,9 +200,10 @@ fun VideoActionBottomSheet(
             }
 
             ActionMenuItem(
-                icon = Icons.Default.BookmarkAdd,
-                title = "Add to playlist",
+                icon    = Icons.Default.BookmarkAdd,
+                title   = "Add to playlist",
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAddToPlaylist()
                     onDismiss()
                 },
@@ -194,24 +218,25 @@ private fun ActionMenuItem(
     title: String,
     onClick: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     Row(
-        modifier = Modifier
+        modifier              = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .tactileClickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(
-            imageVector = icon,
+            imageVector        = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            tint               = colors.textSecondary,
+            modifier           = Modifier.size(22.dp),
         )
         Text(
-            text = title,
+            text  = title,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = colors.textPrimary,
         )
     }
 }

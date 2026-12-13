@@ -1,8 +1,7 @@
 package com.selecttube.app.ui.onboarding
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,13 +26,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,20 +46,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selecttube.app.data.preferences.AppMode
-import com.selecttube.app.ui.theme.Brand500
-import com.selecttube.app.ui.theme.Brand700
-import com.selecttube.app.ui.theme.Brand900
-import com.selecttube.app.ui.theme.Surface0
-import com.selecttube.app.ui.theme.Surface1
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubePreviews
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.tactileClickable
 
 @Composable
 fun OnboardingScreen(
@@ -76,211 +79,241 @@ fun OnboardingScreen(
         }
     }
 
+    OnboardingContent(
+        state                      = state,
+        onSelectMode               = viewModel::selectMode,
+        onContinueClick            = viewModel::onContinueClick,
+        onPasswordInputChange      = viewModel::onPasswordInputChange,
+        onConfirmPasswordChange    = viewModel::onConfirmPasswordInputChange,
+        onDismissPasswordDialog    = viewModel::dismissPasswordDialog,
+        onSubmitParentPassword     = viewModel::submitParentPassword,
+    )
+}
+
+@Composable
+private fun OnboardingContent(
+    state: OnboardingUiState,
+    onSelectMode: (AppMode) -> Unit,
+    onContinueClick: () -> Unit,
+    onPasswordInputChange: (String) -> Unit,
+    onConfirmPasswordChange: (String) -> Unit,
+    onDismissPasswordDialog: () -> Unit,
+    onSubmitParentPassword: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    val haptic = LocalHapticFeedback.current
+
     Box(
-        modifier = Modifier
+        modifier         = Modifier
             .fillMaxSize()
-            .background(Surface0),
+            .background(colors.surface0)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier
+            modifier            = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // App Hero Logo & Header
+            // Precision monochrome emblem
             Box(
-                modifier = Modifier
-                    .size(68.dp)
+                modifier         = Modifier
+                    .size(64.dp)
                     .clip(CircleShape)
-                    .background(Surface1),
+                    .background(colors.surface1)
+                    .hairlineBorder(CircleShape, colors.hairlineStrong),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Default.Tv,
+                    imageVector        = Icons.Default.Tv,
                     contentDescription = null,
-                    tint = Color(0xFF2979FF),
-                    modifier = Modifier.size(36.dp),
+                    tint               = colors.accent,
+                    modifier           = Modifier.size(30.dp),
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "Select Tube",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                text      = "Select Tube",
+                style     = MaterialTheme.typography.headlineMedium,
+                color     = colors.textPrimary,
                 textAlign = TextAlign.Center,
             )
 
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Watch what matters. Zero leakage, subscription-only.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFFA1A1A6),
+                text      = "Watch what matters. Zero leakage, subscription-only.",
+                style     = MaterialTheme.typography.bodyMedium,
+                color     = colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(30.dp))
 
-            // Card 1: Adult Mode
             ModeSelectionCard(
-                title = "For Myself",
-                badge = "Adult Mode",
-                subtitle = "Mindful, intentional watching for digital detox.",
-                icon = Icons.Default.Person,
+                title        = "For Myself",
+                badge        = "ADULT MODE",
+                subtitle     = "Mindful, intentional watching for digital focus.",
+                icon         = Icons.Default.Person,
                 bulletPoints = listOf(
                     "No passwords to remember",
-                    "Mandatory 2-hour wait on new channels stops binge impulses",
+                    "2-hour cooling-off wait on new channels stops binge impulses",
                     "Zero algorithms or recommendation rabbit holes",
                 ),
-                isSelected = state.selectedMode == AppMode.ADULT,
-                accentColor = Color(0xFF2979FF),
-                onClick = { viewModel.selectMode(AppMode.ADULT) },
+                isSelected   = state.selectedMode == AppMode.ADULT,
+                onClick      = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectMode(AppMode.ADULT)
+                },
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Card 2: Child Mode (Parental Controls)
             ModeSelectionCard(
-                title = "For My Child",
-                badge = "Parental Controls",
-                subtitle = "Strictly supervised, safe entertainment for children.",
-                icon = Icons.Default.ChildCare,
+                title        = "For My Child",
+                badge        = "PARENTAL CONTROLS",
+                subtitle     = "Strictly supervised, safe viewing for children.",
+                icon         = Icons.Default.ChildCare,
                 bulletPoints = listOf(
                     "Parent Master Password required to add channels",
                     "Block Shorts to eliminate doom-scrolling",
                     "Screen time limits and bedtime schedule locks",
                 ),
-                isSelected = state.selectedMode == AppMode.CHILD,
-                accentColor = Color(0xFF00E676),
-                onClick = { viewModel.selectMode(AppMode.CHILD) },
+                isSelected   = state.selectedMode == AppMode.CHILD,
+                onClick      = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectMode(AppMode.CHILD)
+                },
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // Continue Button
             Button(
-                onClick = viewModel::onContinueClick,
-                enabled = !state.isCompleting,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onContinueClick()
+                },
+                enabled  = !state.isCompleting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                shape = RoundedCornerShape(26.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (state.selectedMode == AppMode.ADULT) Color(0xFF2979FF) else Color(0xFF00C853),
-                    contentColor = Color.White,
+                shape    = RoundedCornerShape(SelectTubeRadius.Thumbnail),
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor   = colors.onAccent,
                 ),
             ) {
                 if (state.isCompleting) {
                     CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier.size(24.dp),
+                        color       = colors.onAccent,
+                        modifier    = Modifier.size(22.dp),
                         strokeWidth = 2.dp,
                     )
                 } else {
                     Text(
-                        text = if (state.selectedMode == AppMode.ADULT) "Continue in Adult Mode" else "Set Up Parental Controls",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        text  = if (state.selectedMode == AppMode.ADULT) {
+                            "Continue in Adult Mode"
+                        } else {
+                            "Set Up Parental Controls"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
                     )
                 }
             }
         }
 
-        // Parent Master Password Setup Dialog for Child Mode
         if (state.showPasswordDialog) {
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor       = colors.textPrimary,
+                unfocusedTextColor     = colors.textPrimary,
+                focusedBorderColor     = colors.accent,
+                unfocusedBorderColor   = colors.hairlineStrong,
+                focusedLabelColor      = colors.accent,
+                unfocusedLabelColor    = colors.textSecondary,
+                cursorColor            = colors.accent,
+            )
+
             AlertDialog(
-                onDismissRequest = viewModel::dismissPasswordDialog,
-                containerColor = Brand700,
-                icon = {
+                onDismissRequest = onDismissPasswordDialog,
+                containerColor   = colors.surface1,
+                icon             = {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector        = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = Color(0xFF00E676),
-                        modifier = Modifier.size(28.dp),
+                        tint               = colors.accent,
+                        modifier           = Modifier.size(24.dp),
                     )
                 },
-                title = {
+                title            = {
                     Text(
-                        text = "Set Parent Master Password",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                        text  = "Set Parent Master Password",
+                        color = colors.textPrimary,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },
-                text = {
+                text             = {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier            = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "This password will be required whenever you want to add channels, adjust limits, or access Settings. Your child will not be able to bypass it.",
+                            text  = "Required whenever you add channels, adjust limits, or open Settings.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFAAAAAA),
+                            color = colors.textSecondary,
                         )
 
                         OutlinedTextField(
-                            value = state.passwordInput,
-                            onValueChange = viewModel::onPasswordInputChange,
-                            label = { Text("Parent Master Password") },
-                            singleLine = true,
+                            value                = state.passwordInput,
+                            onValueChange        = onPasswordInputChange,
+                            label                = { Text("Parent Master Password") },
+                            singleLine           = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF00E676),
-                                unfocusedBorderColor = Color(0xFF555555),
-                                focusedLabelColor = Color(0xFF00E676),
-                                unfocusedLabelColor = Color(0xFFAAAAAA),
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions      = KeyboardOptions(imeAction = ImeAction.Next),
+                            colors               = fieldColors,
+                            modifier             = Modifier.fillMaxWidth(),
                         )
 
                         OutlinedTextField(
-                            value = state.confirmPasswordInput,
-                            onValueChange = viewModel::onConfirmPasswordInputChange,
-                            label = { Text("Confirm Password") },
-                            singleLine = true,
+                            value                = state.confirmPasswordInput,
+                            onValueChange        = onConfirmPasswordChange,
+                            label                = { Text("Confirm Password") },
+                            singleLine           = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { viewModel.submitParentPassword() }),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF00E676),
-                                unfocusedBorderColor = Color(0xFF555555),
-                                focusedLabelColor = Color(0xFF00E676),
-                                unfocusedLabelColor = Color(0xFFAAAAAA),
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
+                            keyboardOptions      = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions      = KeyboardActions(onDone = { onSubmitParentPassword() }),
+                            colors               = fieldColors,
+                            modifier             = Modifier.fillMaxWidth(),
                         )
 
                         if (!state.passwordError.isNullOrBlank()) {
                             Text(
-                                text = state.passwordError ?: "",
-                                color = MaterialTheme.colorScheme.error,
+                                text  = state.passwordError,
+                                color = colors.destructive,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                     }
                 },
-                confirmButton = {
+                confirmButton    = {
                     Button(
-                        onClick = viewModel::submitParentPassword,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C853)),
+                        onClick = onSubmitParentPassword,
+                        colors  = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor   = colors.onAccent,
+                        ),
                     ) {
                         Text("Confirm & Start")
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = viewModel::dismissPasswordDialog) {
-                        Text("Cancel", color = Color(0xFFAAAAAA))
+                dismissButton    = {
+                    TextButton(onClick = onDismissPasswordDialog) {
+                        Text("Cancel", color = colors.textSecondary)
                     }
                 },
             )
@@ -296,43 +329,58 @@ private fun ModeSelectionCard(
     icon: ImageVector,
     bulletPoints: List<String>,
     isSelected: Boolean,
-    accentColor: Color,
     onClick: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Brand700 else Color(0xFF131A29),
-        ),
-        border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) accentColor else Color(0xFF2C3E55),
-        ),
+    val colors = SelectTubeTheme.colors
+    val cardShape = RoundedCornerShape(SelectTubeRadius.Card)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
+    val containerColor by animateColorAsState(
+        targetValue   = if (isSelected) colors.surface2 else colors.surface1,
+        animationSpec = SelectTubeMotion.snappySpring(),
+        label         = "modeCardBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue   = if (isSelected) colors.accent else colors.hairline,
+        animationSpec = SelectTubeMotion.snappySpring(),
+        label         = "modeCardBorder",
+    )
+
+    Surface(
+        shape    = cardShape,
+        color    = containerColor,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .hairlineBorder(
+                shape = cardShape,
+                color = borderColor,
+                width = if (isSelected) 1.dp else 0.5.dp,
+            )
+            .semantics(mergeDescendants = true) { selected = isSelected }
+            .tactileClickable(role = Role.RadioButton, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(18.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier          = Modifier.fillMaxWidth(),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(44.dp)
+                    modifier         = Modifier
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.15f)),
+                        .background(if (isSelected) colors.accent else colors.surface2)
+                        .hairlineBorder(CircleShape, colors.hairline),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = icon,
+                        imageVector        = icon,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(24.dp),
+                        tint               = if (isSelected) colors.onAccent else colors.textSecondary,
+                        modifier           = Modifier.size(20.dp),
                     )
                 }
 
@@ -340,53 +388,53 @@ private fun ModeSelectionCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment     = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = title,
+                            text  = title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = colors.textPrimary,
                         )
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = accentColor.copy(alpha = 0.2f),
+                            shape    = badgeShape,
+                            color    = colors.surface3,
+                            modifier = Modifier.hairlineBorder(badgeShape, colors.hairline),
                         ) {
                             Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accentColor,
-                                fontWeight = FontWeight.SemiBold,
+                                text     = badge,
+                                style    = SelectTubeTextStyles.SectionHeader,
+                                color    = if (isSelected) colors.textPrimary else colors.textMuted,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = subtitle,
+                        text  = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFAAAAAA),
+                        color = colors.textSecondary,
                     )
                 }
 
-                // Selection Radio Checkmark
                 Box(
-                    modifier = Modifier
-                        .size(24.dp)
+                    modifier         = Modifier
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) accentColor else Color.Transparent)
-                        .then(
-                            if (!isSelected) Modifier.background(Color(0xFF2C3E55), CircleShape)
-                            else Modifier
+                        .background(if (isSelected) colors.accent else Color.Transparent)
+                        .hairlineBorder(
+                            shape = CircleShape,
+                            color = if (isSelected) colors.accent else colors.hairlineStrong,
+                            width = 1.dp,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isSelected) {
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector        = Icons.Default.Check,
                             contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(16.dp),
+                            tint               = colors.onAccent,
+                            modifier           = Modifier.size(14.dp),
                         )
                     }
                 }
@@ -394,25 +442,38 @@ private fun ModeSelectionCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Bullet points
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 bulletPoints.forEach { point ->
                     Row(verticalAlignment = Alignment.Top) {
                         Text(
-                            text = "• ",
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            text  = "—  ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isSelected) colors.textPrimary else colors.textMuted,
                         )
                         Text(
-                            text = point,
+                            text  = point,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFDDDDDD),
-                            lineHeight = 18.sp,
+                            color = colors.textSecondary,
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@SelectTubePreviews
+@Composable
+private fun OnboardingPreview() {
+    SelectTubeTheme {
+        OnboardingContent(
+            state                   = OnboardingUiState(selectedMode = AppMode.ADULT),
+            onSelectMode            = {},
+            onContinueClick         = {},
+            onPasswordInputChange   = {},
+            onConfirmPasswordChange = {},
+            onDismissPasswordDialog = {},
+            onSubmitParentPassword  = {},
+        )
     }
 }
