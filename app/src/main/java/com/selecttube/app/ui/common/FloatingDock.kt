@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,6 +49,7 @@ import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.pressScale
 
 data class DockDestination(
@@ -57,8 +59,8 @@ data class DockDestination(
 )
 
 /**
- * Slim floating monochrome pill dock replacing the bulky default Material 3 NavigationBar.
- * Sits cleanly above the system navigation bar with a 0.5dp hairline border and spring press physics.
+ * Slim floating matte-glass pill dock replacing the default Material 3 NavigationBar.
+ * Includes a subtle bottom edge fade mask so scrolling content dissolves cleanly beneath the dock.
  */
 @Composable
 fun FloatingDock(
@@ -74,89 +76,84 @@ fun FloatingDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.45f to colors.surface0.copy(alpha = 0.78f),
+                    1.0f to colors.surface0,
+                ),
+            )
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape           = dockShape,
-            color           = colors.surface1.copy(alpha = 0.94f),
-            shadowElevation = 12.dp,
-            modifier        = Modifier
+        Row(
+            modifier              = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .hairlineBorder(shape = dockShape, color = colors.hairlineStrong),
+                .height(58.dp)
+                .shadow(elevation = 16.dp, shape = dockShape, clip = false)
+                .matteGlass(shape = dockShape, elevated = true)
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment     = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier              = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment     = Alignment.CenterVertically,
-            ) {
-                destinations.forEachIndexed { index, dest ->
-                    val isSelected = index == selectedIndex
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val itemShape = RoundedCornerShape(SelectTubeRadius.Dock - 4.dp)
+            destinations.forEachIndexed { index, dest ->
+                val isSelected = index == selectedIndex
+                val interactionSource = remember { MutableInteractionSource() }
+                val itemShape = RoundedCornerShape(SelectTubeRadius.Dock - 4.dp)
 
-                    val containerColor by animateColorAsState(
-                        targetValue   = if (isSelected) colors.surface3 else Color.Transparent,
-                        animationSpec = SelectTubeMotion.snappySpring(),
-                        label         = "dockItemBg",
-                    )
-                    val contentColor by animateColorAsState(
-                        targetValue   = if (isSelected) colors.accent else colors.textMuted,
-                        animationSpec = SelectTubeMotion.snappySpring(),
-                        label         = "dockItemFg",
-                    )
+                val containerColor by animateColorAsState(
+                    targetValue   = if (isSelected) colors.surface3.copy(alpha = 0.9f) else Color.Transparent,
+                    animationSpec = SelectTubeMotion.snappySpring(),
+                    label         = "dockItemBg",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue   = if (isSelected) colors.accent else colors.textMuted,
+                    animationSpec = SelectTubeMotion.snappySpring(),
+                    label         = "dockItemFg",
+                )
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressScale(interactionSource = interactionSource, pressedScale = 0.95f)
-                            .clip(itemShape)
-                            .background(containerColor)
-                            .semantics { selected = isSelected }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication        = null,
-                                role              = Role.Tab,
-                                onClick           = {
-                                    if (!isSelected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelect(index)
-                                    }
-                                },
-                            )
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment     = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector        = dest.icon,
-                            contentDescription = dest.label,
-                            tint               = contentColor,
-                            modifier           = Modifier.size(20.dp),
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressScale(interactionSource = interactionSource, pressedScale = 0.95f)
+                        .clip(itemShape)
+                        .background(containerColor)
+                        .then(
+                            if (isSelected) Modifier.hairlineBorder(itemShape, colors.hairline)
+                            else Modifier
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text     = dest.label,
-                            style    = MaterialTheme.typography.labelSmall,
-                            color    = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        .semantics { selected = isSelected }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication        = null,
+                            role              = Role.Tab,
+                            onClick           = {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(index)
+                                }
+                            },
                         )
-                        if (dest.badgeCount > 0) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text     = dest.badgeCount.toString(),
-                                style    = MaterialTheme.typography.labelSmall,
-                                color    = if (isSelected) colors.textSecondary else colors.textMuted.copy(alpha = 0.7f),
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                        .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment     = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector        = dest.icon,
+                        contentDescription = dest.label,
+                        tint               = contentColor,
+                        modifier           = Modifier.size(19.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text     = dest.label,
+                        style    = MaterialTheme.typography.labelSmall,
+                        color    = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -164,7 +161,7 @@ fun FloatingDock(
 }
 
 /**
- * Adaptive monochrome navigation rail for tablets, foldables, and landscape phones (>= 600dp).
+ * Adaptive monochrome matte-glass navigation rail for tablets, foldables, and landscape phones (>= 600dp).
  */
 @Composable
 fun SelectTubeNavRail(
@@ -191,11 +188,6 @@ fun SelectTubeNavRail(
                 val interactionSource = remember { MutableInteractionSource() }
                 val itemShape = RoundedCornerShape(14.dp)
 
-                val bgColor by animateColorAsState(
-                    targetValue   = if (isSelected) colors.surface2 else Color.Transparent,
-                    animationSpec = SelectTubeMotion.snappySpring(),
-                    label         = "railBg",
-                )
                 val fgColor by animateColorAsState(
                     targetValue   = if (isSelected) colors.accent else colors.textMuted,
                     animationSpec = SelectTubeMotion.snappySpring(),
@@ -206,11 +198,9 @@ fun SelectTubeNavRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScale(interactionSource = interactionSource, pressedScale = 0.95f)
-                        .clip(itemShape)
-                        .background(bgColor)
                         .then(
-                            if (isSelected) Modifier.hairlineBorder(itemShape, colors.hairlineStrong)
-                            else Modifier
+                            if (isSelected) Modifier.matteGlass(itemShape, elevated = false)
+                            else Modifier.clip(itemShape)
                         )
                         .semantics { selected = isSelected }
                         .clickable(

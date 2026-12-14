@@ -98,13 +98,14 @@ import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.VideoItemCard
-import com.selecttube.app.ui.common.formatDuration
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlass
+import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.tactileClickable
 import com.selecttube.app.ui.update.UpdateDialog
 import java.util.concurrent.TimeUnit
@@ -159,7 +160,6 @@ fun FeedScreen(
         }
     }
 
-    // Most recent unfinished video for the editorial "Continue Watching" hero
     val resumeCandidate = remember(watchHistory) {
         watchHistory.firstOrNull { item ->
             val totalMs = item.durationSeconds * 1000L
@@ -186,7 +186,7 @@ fun FeedScreen(
                 newLocalPlaylistName = ""
             },
             sheetState = sheetState,
-            containerColor = colors.surface1,
+            containerColor = colors.glassSurfaceStrong,
         ) {
             Column(
                 modifier = Modifier
@@ -311,7 +311,7 @@ fun FeedScreen(
             maxWidth >= 600.dp -> 2
             else               -> 1
         }
-        val listBottomPadding = if (isWideScreen) 96.dp else 112.dp
+        val listBottomPadding = if (isWideScreen) 96.dp else 168.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen) {
@@ -360,7 +360,7 @@ fun FeedScreen(
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor         = colors.surface0,
-                                scrolledContainerColor = colors.surface0.copy(alpha = 0.96f),
+                                scrolledContainerColor = colors.glassSurfaceStrong,
                                 titleContentColor      = colors.textPrimary,
                             ),
                         )
@@ -504,7 +504,6 @@ fun FeedScreen(
                                                     }
                                                 }
 
-                                                // Calm finite-feed finish line
                                                 item(
                                                     key  = "caught_up_footer",
                                                     span = { GridItemSpan(gridColumns) },
@@ -546,7 +545,6 @@ fun FeedScreen(
                     }
                 }
 
-                // Floating frosted monochrome dock on compact screens
                 if (!isWideScreen) {
                     FloatingDock(
                         destinations  = dockDestinations,
@@ -660,7 +658,7 @@ private fun ContinueWatchingHero(
     val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
 
     Column(
-        modifier = Modifier
+        modifier            = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -671,99 +669,90 @@ private fun ContinueWatchingHero(
             color = colors.textMuted,
         )
 
-        Surface(
-            shape    = cardShape,
-            color    = colors.surface1,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .hairlineBorder(shape = cardShape, color = colors.hairlineStrong)
+                .matteGlass(shape = cardShape)
                 .tactileClickable(onClick = onClick),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier          = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier          = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier         = Modifier
+                        .width(116.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(thumbShape)
+                        .background(Color.Black)
+                        .hairlineBorder(shape = thumbShape, color = colors.hairline),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    if (!item.thumbnailUrl.isNullOrBlank()) {
+                        val req = remember(item.thumbnailUrl) {
+                            ImageRequest.Builder(context)
+                                .data(item.thumbnailUrl)
+                                .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                                .build()
+                        }
+                        AsyncImage(
+                            model              = req,
+                            contentDescription = item.title,
+                            contentScale       = ContentScale.Crop,
+                            modifier           = Modifier.fillMaxSize(),
+                        )
+                    }
                     Box(
-                        modifier = Modifier
-                            .width(116.dp)
-                            .aspectRatio(16f / 9f)
-                            .clip(thumbShape)
-                            .background(Color.Black)
-                            .hairlineBorder(shape = thumbShape, color = colors.hairline),
+                        modifier         = Modifier
+                            .size(30.dp)
+                            .liquidGlass(shape = RoundedCornerShape(100.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (!item.thumbnailUrl.isNullOrBlank()) {
-                            val req = remember(item.thumbnailUrl) {
-                                ImageRequest.Builder(context)
-                                    .data(item.thumbnailUrl)
-                                    .crossfade(SelectTubeMotion.ImageCrossfadeMs)
-                                    .build()
-                            }
-                            AsyncImage(
-                                model              = req,
-                                contentDescription = item.title,
-                                contentScale       = ContentScale.Crop,
-                                modifier           = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Box(
-                            modifier         = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(Color(0xCC09090B))
-                                .hairlineBorder(
-                                    shape = RoundedCornerShape(100.dp),
-                                    color = Color.White.copy(alpha = 0.22f),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector        = Icons.Default.PlayArrow,
-                                contentDescription = "Resume",
-                                tint               = Color(0xFFF2F0EB),
-                                modifier           = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text     = item.title,
-                            style    = MaterialTheme.typography.titleSmall,
-                            color    = colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text     = "${item.channelName} · $remainingLabel",
-                            style    = MaterialTheme.typography.labelSmall,
-                            color    = colors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            imageVector        = Icons.Default.PlayArrow,
+                            contentDescription = "Resume",
+                            tint               = Color(0xFFF2F0EB),
+                            modifier           = Modifier.size(18.dp),
                         )
                     }
                 }
 
-                // Bottom progress hairline
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(colors.hairline),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(colors.accent),
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text     = item.title,
+                        style    = MaterialTheme.typography.titleSmall,
+                        color    = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text     = "${item.channelName} · $remainingLabel",
+                        style    = MaterialTheme.typography.labelSmall,
+                        color    = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+
+            // Bottom progress hairline clipped cleanly inside cardShape
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(colors.hairline),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(colors.accent),
+                )
             }
         }
     }
@@ -933,7 +922,6 @@ private fun PlaylistsFeedView(
     val hasAny = (showLocal && localPlaylists.isNotEmpty()) || (showYouTube && youtubePlaylists.isNotEmpty())
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Unified spring-animated tab bar
         val filterTabs = listOf(
             "All (${localPlaylists.size + youtubePlaylists.size})",
             "Mine (${localPlaylists.size})",
@@ -945,7 +933,6 @@ private fun PlaylistsFeedView(
             onTabSelected = { selectedFilter = PlaylistFilter.entries[it] },
         )
 
-        // Monochrome action bar
         Row(
             modifier              = Modifier
                 .fillMaxWidth()
@@ -1076,136 +1063,127 @@ private fun LocalPlaylistCard(
     val cardShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
     val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
-    Surface(
-        shape    = cardShape,
-        color    = colors.surface1,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .hairlineBorder(shape = cardShape, color = colors.hairline)
+            .matteGlass(shape = cardShape)
             .tactileClickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier         = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (!playlist.thumbnailUrl.isNullOrBlank()) {
-                    val req = remember(playlist.thumbnailUrl) {
-                        ImageRequest.Builder(context)
-                            .data(playlist.thumbnailUrl)
-                            .crossfade(SelectTubeMotion.ImageCrossfadeMs)
-                            .build()
-                    }
-                    AsyncImage(
-                        model              = req,
-                        contentDescription = playlist.name,
-                        contentScale       = ContentScale.Crop,
-                        modifier           = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector        = Icons.Default.QueueMusic,
-                        contentDescription = null,
-                        tint               = colors.textMuted,
-                        modifier           = Modifier.size(48.dp),
-                    )
+        Box(
+            modifier         = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!playlist.thumbnailUrl.isNullOrBlank()) {
+                val req = remember(playlist.thumbnailUrl) {
+                    ImageRequest.Builder(context)
+                        .data(playlist.thumbnailUrl)
+                        .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                        .build()
                 }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.4f)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))),
-                        ),
+                AsyncImage(
+                    model              = req,
+                    contentDescription = playlist.name,
+                    contentScale       = ContentScale.Crop,
+                    modifier           = Modifier.fillMaxSize(),
                 )
-
-                Surface(
-                    color    = Color(0xD909090B),
-                    shape    = badgeShape,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
-                ) {
-                    Row(
-                        modifier          = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector        = Icons.Default.QueueMusic,
-                            contentDescription = null,
-                            tint               = Color(0xFFF2F0EB),
-                            modifier           = Modifier.size(13.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text  = "${playlist.videoCount} videos",
-                            color = Color(0xFFF2F0EB),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
+            } else {
+                Icon(
+                    imageVector        = Icons.Default.QueueMusic,
+                    contentDescription = null,
+                    tint               = colors.textMuted,
+                    modifier           = Modifier.size(48.dp),
+                )
             }
 
-            Row(
-                modifier              = Modifier
+            Box(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment     = Alignment.CenterVertically,
+                    .fillMaxHeight(0.4f)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))),
+                    ),
+            )
+
+            Row(
+                modifier          = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .liquidGlass(shape = badgeShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text     = playlist.name,
-                        style    = MaterialTheme.typography.titleMedium,
-                        color    = colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text  = "CUSTOM PLAYLIST",
-                        style = SelectTubeTextStyles.SectionHeader,
-                        color = colors.textMuted,
+                Icon(
+                    imageVector        = Icons.Default.QueueMusic,
+                    contentDescription = null,
+                    tint               = Color(0xFFF2F0EB),
+                    modifier           = Modifier.size(13.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text  = "${playlist.videoCount} videos",
+                    color = Color(0xFFF2F0EB),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+
+        Row(
+            modifier              = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text     = playlist.name,
+                    style    = MaterialTheme.typography.titleMedium,
+                    color    = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text  = "CUSTOM PLAYLIST",
+                    style = SelectTubeTextStyles.SectionHeader,
+                    color = colors.textMuted,
+                )
+            }
+
+            Box {
+                IconButton(
+                    onClick  = { showMenu = true },
+                    modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+                ) {
+                    Icon(
+                        imageVector        = Icons.Default.MoreVert,
+                        contentDescription = "Playlist options",
+                        tint               = colors.textMuted,
+                        modifier           = Modifier.size(18.dp),
                     )
                 }
-
-                Box {
-                    IconButton(
-                        onClick  = { showMenu = true },
-                        modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
-                    ) {
-                        Icon(
-                            imageVector        = Icons.Default.MoreVert,
-                            contentDescription = "Playlist options",
-                            tint               = colors.textMuted,
-                            modifier           = Modifier.size(18.dp),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded         = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text        = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint               = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            },
-                        )
-                    }
+                DropdownMenu(
+                    expanded         = showMenu,
+                    onDismissRequest = { showMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text        = { Text("Delete playlist", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                tint               = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        },
+                    )
                 }
             }
         }
@@ -1222,105 +1200,96 @@ private fun PlaylistFeedCard(
     val cardShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
     val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
-    Surface(
-        shape    = cardShape,
-        color    = colors.surface1,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .hairlineBorder(shape = cardShape, color = colors.hairline)
+            .matteGlass(shape = cardShape)
             .tactileClickable(enabled = playlist.isActive, onClick = onClick),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier         = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (playlist.thumbnailUrl != null) {
-                    val req = remember(playlist.thumbnailUrl) {
-                        ImageRequest.Builder(context)
-                            .data(playlist.thumbnailUrl)
-                            .crossfade(SelectTubeMotion.ImageCrossfadeMs)
-                            .build()
-                    }
-                    AsyncImage(
-                        model              = req,
-                        contentDescription = playlist.name,
-                        contentScale       = ContentScale.Crop,
-                        modifier           = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector        = Icons.Default.PlaylistPlay,
-                        contentDescription = null,
-                        tint               = colors.textMuted,
-                        modifier           = Modifier.size(48.dp),
-                    )
+        Box(
+            modifier         = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (playlist.thumbnailUrl != null) {
+                val req = remember(playlist.thumbnailUrl) {
+                    ImageRequest.Builder(context)
+                        .data(playlist.thumbnailUrl)
+                        .crossfade(SelectTubeMotion.ImageCrossfadeMs)
+                        .build()
                 }
-
-                Surface(
-                    color    = Color(0xD909090B),
-                    shape    = badgeShape,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
-                ) {
-                    Row(
-                        modifier          = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector        = Icons.Default.PlaylistPlay,
-                            contentDescription = null,
-                            tint               = Color(0xFFF2F0EB),
-                            modifier           = Modifier.size(13.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text  = "${playlist.videoCount} videos",
-                            color = Color(0xFFF2F0EB),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
+                AsyncImage(
+                    model              = req,
+                    contentDescription = playlist.name,
+                    contentScale       = ContentScale.Crop,
+                    modifier           = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector        = Icons.Default.PlaylistPlay,
+                    contentDescription = null,
+                    tint               = colors.textMuted,
+                    modifier           = Modifier.size(48.dp),
+                )
             }
 
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text     = playlist.name,
-                    style    = MaterialTheme.typography.titleMedium,
-                    color    = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier          = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .liquidGlass(shape = badgeShape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector        = Icons.Default.PlaylistPlay,
+                    contentDescription = null,
+                    tint               = Color(0xFFF2F0EB),
+                    modifier           = Modifier.size(13.dp),
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier              = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment     = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text  = playlist.uploaderName ?: "Unknown Creator",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text  = "${playlist.videoCount} videos",
+                    color = Color(0xFFF2F0EB),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
 
-                    if (!playlist.isActive && playlist.remainingCountdown != null) {
-                        Surface(
-                            color    = colors.surface2,
-                            shape    = badgeShape,
-                            modifier = Modifier.hairlineBorder(shape = badgeShape, color = colors.hairlineStrong),
-                        ) {
-                            Text(
-                                text     = playlist.remainingCountdown,
-                                style    = MaterialTheme.typography.labelSmall,
-                                color    = colors.warning,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text     = playlist.name,
+                style    = MaterialTheme.typography.titleMedium,
+                color    = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text  = playlist.uploaderName ?: "Unknown Creator",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+
+                if (!playlist.isActive && playlist.remainingCountdown != null) {
+                    Surface(
+                        color    = colors.surface2,
+                        shape    = badgeShape,
+                        modifier = Modifier.hairlineBorder(shape = badgeShape, color = colors.hairlineStrong),
+                    ) {
+                        Text(
+                            text     = playlist.remainingCountdown,
+                            style    = MaterialTheme.typography.labelSmall,
+                            color    = colors.warning,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
                     }
                 }
             }

@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,6 +46,7 @@ import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlass
 import com.selecttube.app.ui.theme.pressScale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -117,7 +117,6 @@ fun VideoItemCard(
                 )
             }
 
-            // Bottom gradient scrim so duration pill & progress bar stay crisp on bright frames
             if (durationSeconds > 0 || watchProgress > 0.02f) {
                 Box(
                     modifier = Modifier
@@ -132,21 +131,19 @@ fun VideoItemCard(
                 )
             }
 
-            // Precision monospace duration pill
+            // Liquid-glass monospace duration pill
             if (durationSeconds > 0) {
-                Surface(
-                    shape    = badgeShape,
-                    color    = Color(0xD909090B),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(10.dp)
-                        .hairlineBorder(shape = badgeShape, color = Color.White.copy(alpha = 0.12f)),
+                        .liquidGlass(shape = badgeShape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text     = formatDuration(durationSeconds),
-                        style    = MaterialTheme.typography.labelSmall,
-                        color    = Color(0xFFF2F0EB),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        text  = formatDuration(durationSeconds),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF2F0EB),
                     )
                 }
             }

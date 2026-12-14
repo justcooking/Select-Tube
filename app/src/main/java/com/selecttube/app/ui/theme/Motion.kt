@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
@@ -13,11 +14,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * Shared spring physics for Select Tube.
@@ -97,3 +101,63 @@ fun Modifier.hairlineBorder(
     color: Color = SelectTubeTheme.colors.hairline,
     width: Dp = SelectTubeSpacing.HairlineWidth,
 ): Modifier = this.border(width = width, color = color, shape = shape)
+
+/**
+ * Matte glass surface treatment for floating docks, mini-players, cards, and modal chrome.
+ * Combines a translucent obsidian/parchment base, a subtle top-edge inner sheen,
+ * and a directional specular rim border that catches light like frosted glass.
+ */
+@Composable
+fun Modifier.matteGlass(
+    shape: Shape,
+    elevated: Boolean = false,
+    borderWidth: Dp = 0.75.dp,
+): Modifier {
+    val colors = SelectTubeTheme.colors
+    val baseFill = if (elevated) colors.glassSurfaceStrong else colors.glassSurface
+    return this
+        .clip(shape)
+        .background(baseFill)
+        .background(
+            Brush.verticalGradient(
+                0.0f to colors.glassInnerSheen,
+                0.45f to Color.Transparent,
+            ),
+        )
+        .border(
+            width = borderWidth,
+            brush = Brush.verticalGradient(
+                0.0f to colors.glassSpecularTop,
+                0.5f to colors.hairline,
+                1.0f to colors.glassSpecularBottom,
+            ),
+            shape = shape,
+        )
+}
+
+/**
+ * Compact liquid-glass pill treatment for video overlays, duration pills, and floating HUD badges.
+ * Slightly darker obsidian backing so text stays 100% legible over bright video frames.
+ */
+@Composable
+fun Modifier.liquidGlass(
+    shape: Shape,
+    borderWidth: Dp = 0.75.dp,
+): Modifier = this
+    .clip(shape)
+    .background(Color(0xB809090B))
+    .background(
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.14f),
+            0.55f to Color.Transparent,
+        ),
+    )
+    .border(
+        width = borderWidth,
+        brush = Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.28f),
+            0.5f to Color.White.copy(alpha = 0.09f),
+            1.0f to Color.White.copy(alpha = 0.04f),
+        ),
+        shape = shape,
+    )

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,10 +36,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubeRadius
-import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlass
 
 /**
- * Frosted monochrome pill displayed at the top of the player viewport
+ * Liquid-glass monochrome pill displayed at the top of the player viewport
  * while holding anywhere on the screen for 2× fast playback.
  */
 @Composable
@@ -56,34 +55,30 @@ internal fun FastSpeedPillOverlay(
         modifier = modifier,
     ) {
         val pillShape = RoundedCornerShape(SelectTubeRadius.Pill)
-        Surface(
-            shape    = pillShape,
-            color    = Color(0xD909090B),
-            modifier = Modifier.hairlineBorder(shape = pillShape, color = Color.White.copy(alpha = 0.22f)),
+        Row(
+            modifier              = Modifier
+                .liquidGlass(shape = pillShape)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment     = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier              = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector        = Icons.Default.FastForward,
-                    contentDescription = null,
-                    tint               = Color(0xFFF2F0EB),
-                    modifier           = Modifier.size(15.dp),
-                )
-                Text(
-                    text  = speedLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFF2F0EB),
-                )
-            }
+            Icon(
+                imageVector        = Icons.Default.FastForward,
+                contentDescription = null,
+                tint               = Color(0xFFF2F0EB),
+                modifier           = Modifier.size(15.dp),
+            )
+            Text(
+                text  = speedLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFF2F0EB),
+            )
         }
     }
 }
 
 /**
- * Ultra-thin vertical hardware meter for left/right edge brightness & volume gestures.
+ * Ultra-thin vertical liquid-glass hardware meter for brightness & volume edge gestures.
  */
 @Composable
 internal fun EdgeMeterOverlay(
@@ -105,51 +100,47 @@ internal fun EdgeMeterOverlay(
         modifier = modifier,
     ) {
         val capsuleShape = RoundedCornerShape(SelectTubeRadius.Pill)
-        Surface(
-            shape    = capsuleShape,
-            color    = Color(0xD909090B),
-            modifier = Modifier.hairlineBorder(shape = capsuleShape, color = Color.White.copy(alpha = 0.16f)),
+        Column(
+            modifier            = Modifier
+                .liquidGlass(shape = capsuleShape)
+                .padding(horizontal = 9.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier            = Modifier.padding(horizontal = 9.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Icon(
+                imageVector        = if (isVolume) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Brightness6,
+                contentDescription = if (isVolume) "Volume" else "Brightness",
+                tint               = Color(0xFFF2F0EB),
+                modifier           = Modifier.size(16.dp),
+            )
+
+            Box(
+                modifier         = Modifier
+                    .width(4.dp)
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                Icon(
-                    imageVector        = if (isVolume) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Brightness6,
-                    contentDescription = if (isVolume) "Volume" else "Brightness",
-                    tint               = Color(0xFFF2F0EB),
-                    modifier           = Modifier.size(16.dp),
-                )
-
                 Box(
-                    modifier         = Modifier
-                        .width(4.dp)
-                        .height(104.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(animatedFill)
-                            .background(Color(0xFFF2F0EB)),
-                    )
-                }
-
-                Text(
-                    text  = "${(animatedFill * 100).toInt()}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFF2F0EB),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(animatedFill)
+                        .background(Color(0xFFF2F0EB)),
                 )
             }
+
+            Text(
+                text  = "${(animatedFill * 100).toInt()}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFFF2F0EB),
+            )
         }
     }
 }
 
 /**
- * Monochrome double-tap seek feedback pill (-10s / +10s).
+ * Liquid-glass double-tap seek feedback pill (-10s / +10s).
  */
 @Composable
 internal fun SeekFeedbackPill(
@@ -165,28 +156,24 @@ internal fun SeekFeedbackPill(
         modifier = modifier,
     ) {
         val pillShape = RoundedCornerShape(SelectTubeRadius.Card)
-        Surface(
-            shape    = pillShape,
-            color    = Color(0xCC09090B),
-            modifier = Modifier.hairlineBorder(shape = pillShape, color = Color.White.copy(alpha = 0.18f)),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier            = Modifier
+                .liquidGlass(shape = pillShape)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier            = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
-                Icon(
-                    imageVector        = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
-                    contentDescription = null,
-                    tint               = Color(0xFFF2F0EB),
-                    modifier           = Modifier.size(26.dp),
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text  = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFF2F0EB),
-                )
-            }
+            Icon(
+                imageVector        = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
+                contentDescription = null,
+                tint               = Color(0xFFF2F0EB),
+                modifier           = Modifier.size(26.dp),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text  = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color(0xFFF2F0EB),
+            )
         }
     }
 }
