@@ -26,8 +26,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import com.selecttube.app.ui.channel.ChannelScreen
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.feed.FeedScreen
 import com.selecttube.app.ui.onboarding.OnboardingScreen
+import com.selecttube.app.ui.player.LocalPlayerCollapseProgress
 import com.selecttube.app.ui.player.PlayerScreen
 import com.selecttube.app.ui.player.PlayerViewModel
 import com.selecttube.app.ui.playlist.LocalPlaylistScreen
@@ -108,12 +112,20 @@ fun AppNavigation(
     }
 
     val hasVideo = playbackState.playbackInfo != null || playbackState.isResolving
+    val playerCollapseProgress = remember { mutableFloatStateOf(1f) }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { _ ->
-        Box(modifier = Modifier.fillMaxSize()) {
+    LaunchedEffect(hasVideo) {
+        if (!hasVideo) {
+            playerCollapseProgress.floatValue = 1f
+        }
+    }
+
+    CompositionLocalProvider(LocalPlayerCollapseProgress provides playerCollapseProgress) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { _ ->
+            Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = startRoute,
@@ -445,6 +457,7 @@ fun AppNavigation(
                     },
                 )
             }
+        }
         }
     }
 
