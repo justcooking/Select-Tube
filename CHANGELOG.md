@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.13
+- Added Picture-in-Picture (Pop-up Player) support with edge-to-edge PiP mode and `PopupPlayerActionButton`
+- Added velocity-aware `PlayerTransitionPhysics` for smooth, interruptible swipe-to-mini-player gestures
+- Unified the portrait player action row (Background, Pop-up, Queue, Speed) with monochrome matte-glass buttons
+
 ## v1.0.12
 - Added Matte Glass and Liquid Glass surfaces across the player and floating mini-player capsule
 - Replaced the player timeline with the machined hardware `PlayerScrubber` with chapter notches and haptic feedback
