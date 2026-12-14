@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.11
+- Pure monochrome cinema-dark UI overhaul across Feed, Onboarding, Recents, and Settings
+- New floating monochrome bottom dock, editorial video cards, and fused MiniPlayer
+- Modular player upgrades: hardware-style playback speed dial, chapter-notched scrubber with haptics, monochrome chapters & queue sheets, and gesture HUDs
+- Precision cooling-off countdown ring for pending channels and playlists
+
 ## v1.0.10
 - Fixed the media notification disappearing or not updating when advancing to the next queued video in the background
 - Updated the app launcher icon to remove muted background tiles

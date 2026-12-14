@@ -172,8 +172,8 @@ fun FeedScreen(
     UpdateDialog(
         state = updateState,
         onDismiss = viewModel::dismissUpdate,
-        onDownload = viewModel::downloadAndInstallUpdate,
-        onCancelDownload = viewModel::cancelDownload,
+        onDownload = viewModel::downloadUpdate,
+        onInstall = viewModel::installUpdate,
         onRetry = viewModel::retryUpdate,
     )
 
