@@ -219,6 +219,10 @@ class PlayerViewModel @Inject constructor(
         playerManager.retry()
     }
 
+    fun replay() {
+        playerManager.replay()
+    }
+
     fun stop() {
         _isPlayerExpanded.value = false
         playerManager.stop()

@@ -1211,6 +1211,7 @@ fun PlayerScreen(
                                 queue = queue,
                                 currentQueueIndex = currentQueueIndex,
                                 isPlaying = state.isPlaying,
+                                isEnded = state.isEnded,
                                 sleepTimer = sleepTimer,
                                 onPlayItem = { index ->
                                     viewModel.playQueueIndex(index)
@@ -1523,7 +1524,7 @@ fun PlayerScreen(
                     }
 
                     // On-Video Controls Overlay (NewPipe Styled, Expanded only)
-                    if (!isInPipMode && metrics.overlayControlsAlpha > 0f && !state.isBackgroundOnly) {
+                    if (!isInPipMode && !state.isEnded && metrics.overlayControlsAlpha > 0f && !state.isBackgroundOnly) {
                         AnimatedVisibility(
                             visible = (controlsVisible || isQualityMenuOpen || isAudioMenuOpen || isSubtitleMenuOpen) && state.error == null && metrics.isOverlayControlsInteractive,
                             enter = fadeIn(),
@@ -1916,6 +1917,19 @@ fun PlayerScreen(
                         }
                     }
 
+                    // Ended Replay Overlay
+                    if (!isInPipMode && state.isEnded && state.error == null && !state.isResolving) {
+                        PlayerEndedOverlay(
+                            thumbnailUrl = state.playbackInfo?.thumbnailUrl,
+                            title = state.playbackInfo?.title.orEmpty(),
+                            onReplay = {
+                                viewModel.replay()
+                                controlsVisible = true
+                                lastUserInteractionTime = System.currentTimeMillis()
+                            },
+                        )
+                    }
+
                     // Error overlay
                     if (!isInPipMode && state.error != null && progress > 0.5f) {
                         Box(
@@ -2082,6 +2096,7 @@ fun PlayerScreen(
             queue = queue,
             currentQueueIndex = currentQueueIndex,
             isPlaying = state.isPlaying,
+            isEnded = state.isEnded,
             sleepTimer = sleepTimer,
             onPlayIndex = { index ->
                 viewModel.playQueueIndex(index)

@@ -99,6 +99,7 @@ data class PlaybackState(
     val videoHeight: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val skipSilenceEnabled: Boolean = false,
+    val isEnded: Boolean = false,
 )
 
 /**
@@ -331,9 +332,11 @@ class PlayerManager @Inject constructor(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val isBuffering = playbackState == Player.STATE_BUFFERING
+                val isEndedState = playbackState == Player.STATE_ENDED
                 _playbackState.update {
                     it.copy(
                         isBuffering = isBuffering,
+                        isEnded = if (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) false else it.isEnded,
                         durationMs = player.duration.coerceAtLeast(0L),
                         currentPositionMs = player.currentPosition.coerceAtLeast(0L),
                     )
@@ -347,12 +350,29 @@ class PlayerManager @Inject constructor(
                             "currentMediaItem?.mediaId='${player.currentMediaItem?.mediaId}'",
                     )
                 }
-                if (playbackState == Player.STATE_ENDED) {
+                if (isEndedState) {
                     if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo) {
                         cancelSleepTimer()
                         player.pause()
+                        _playbackState.update {
+                            it.copy(
+                                isEnded = true,
+                                isPlaying = false,
+                                isBuffering = false,
+                                error = null,
+                            )
+                        }
                     } else if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
                         playNextFromQueue()
+                    } else {
+                        _playbackState.update {
+                            it.copy(
+                                isEnded = true,
+                                isPlaying = false,
+                                isBuffering = false,
+                                error = null,
+                            )
+                        }
                     }
                 }
             }
@@ -734,7 +754,10 @@ class PlayerManager @Inject constructor(
         if (lastUrlOrId == urlOrId && currentPlaybackInfo != null && _playbackState.value.error == null) {
             if (startPositionMs > 0L) {
                 player.seekTo(startPositionMs)
+            } else if (_playbackState.value.isEnded) {
+                player.seekTo(0L)
             }
+            _playbackState.update { it.copy(isEnded = false) }
             if (!player.isPlaying) {
                 player.play()
             }
@@ -908,10 +931,31 @@ class PlayerManager @Inject constructor(
         )
     }
 
+    fun replay() {
+        if (currentPlaybackInfo != null && player.playbackState != Player.STATE_IDLE && _playbackState.value.error == null) {
+            player.seekTo(0L)
+            _playbackState.update {
+                it.copy(
+                    isEnded = false,
+                    currentPositionMs = 0L,
+                    error = null,
+                )
+            }
+            player.play()
+            startPlaybackService()
+        } else {
+            retry()
+        }
+    }
+
     fun togglePlayPause() {
         if (player.isPlaying) {
             player.pause()
         } else {
+            if (_playbackState.value.isEnded) {
+                player.seekTo(0L)
+                _playbackState.update { it.copy(isEnded = false, currentPositionMs = 0L) }
+            }
             player.play()
             startPlaybackService()
         }
@@ -1095,7 +1139,7 @@ class PlayerManager @Inject constructor(
 
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs.coerceAtLeast(0L))
-        _playbackState.update { it.copy(currentPositionMs = positionMs) }
+        _playbackState.update { it.copy(currentPositionMs = positionMs, isEnded = false) }
     }
 
     fun seekForward(deltaMs: Long = 10_000L) {
@@ -1329,23 +1373,51 @@ class PlayerManager @Inject constructor(
             cause?.message?.contains("403") == true
 
         // If an IO/HTTP error happens right at the end of a video (e.g. tail chunk EOF),
-        // advance cleanly to the next queued video instead of showing "Stream expired".
+        // advance cleanly to the next queued video or show the ended Replay state instead of "Source error".
         val dur = player.duration
         val pos = player.currentPosition
         val isAtVideoEnd = dur > 0L && pos >= (dur - 5_000L).coerceAtLeast(0L)
-        if (isAtVideoEnd && (is403 || httpCode == 416 || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)) {
+        val isEndIoOrHttpError = is403 ||
+            httpCode == 416 ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+        if (isAtVideoEnd && isEndIoOrHttpError) {
             if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo) {
                 cancelSleepTimer()
                 player.pause()
+                _playbackState.update {
+                    it.copy(
+                        isEnded = true,
+                        isPlaying = false,
+                        isBuffering = false,
+                        isResolving = false,
+                        error = null,
+                        currentPositionMs = dur,
+                    )
+                }
                 return
             }
             if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
-                Log.w(LOG_TAG, "HTTP error at end of video (pos=$pos, dur=$dur); advancing to next video in queue.")
+                Log.w(LOG_TAG, "IO/HTTP error at end of video (pos=$pos, dur=$dur); advancing to next video in queue.")
                 scope.launch {
                     playNextFromQueue()
                 }
                 return
             }
+            Log.w(LOG_TAG, "IO/HTTP error at end of final video (pos=$pos, dur=$dur); marking playback ended.")
+            player.pause()
+            _playbackState.update {
+                it.copy(
+                    isEnded = true,
+                    isPlaying = false,
+                    isBuffering = false,
+                    isResolving = false,
+                    error = null,
+                    currentPositionMs = dur,
+                )
+            }
+            return
         }
 
         if (is403 && !hasRetriedExpiration && currentPlaybackInfo != null) {
