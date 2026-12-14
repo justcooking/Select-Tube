@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +50,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -74,6 +74,7 @@ fun RecentsView(
     onDeleteItem: (String) -> Unit,
     onClearHistory: () -> Unit,
     onMoreOptions: ((VideoActionTarget) -> Unit)? = null,
+    bottomPadding: Dp = 112.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = SelectTubeTheme.colors
@@ -141,7 +142,7 @@ fun RecentsView(
     } else {
         LazyColumn(
             modifier            = modifier.fillMaxSize(),
-            contentPadding      = PaddingValues(top = 8.dp, bottom = 112.dp),
+            contentPadding      = PaddingValues(top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(SelectTubeSpacing.FeedCardGap),
         ) {
             item(key = "recents_header") {

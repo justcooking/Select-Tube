@@ -1,11 +1,13 @@
 package com.selecttube.app.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +63,7 @@ import java.util.Locale
 
 /**
  * Monochrome inline queue preview card shown in portrait player mode.
+ * Outer container uses `20.dp` corner radius and `16.dp` internal padding.
  */
 @Composable
 internal fun PlayerQueueSection(
@@ -84,7 +87,7 @@ internal fun PlayerQueueSection(
     } else {
         queue.size
     }
-    val cardShape = RoundedCornerShape(SelectTubeRadius.Card)
+    val cardShape = RoundedCornerShape(20.dp)
 
     Surface(
         shape    = cardShape,
@@ -93,7 +96,7 @@ internal fun PlayerQueueSection(
             .fillMaxWidth()
             .hairlineBorder(shape = cardShape, color = colors.hairline),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier          = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -126,9 +129,9 @@ internal fun PlayerQueueSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Quick utility pills
+            // Unified 34dp pill chips (Shuffle, Sleep, Save)
             Row(
                 modifier              = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -165,7 +168,7 @@ internal fun PlayerQueueSection(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             val previewStart = if (queue.size <= 4 || currentQueueIndex <= 1) {
                 0
@@ -390,6 +393,10 @@ internal fun PlayerQueueBottomSheet(
     }
 }
 
+/**
+ * Unified 34dp pill chip for Queue utilities (Shuffle, Sleep, Save).
+ * Uses clean flat surface + standard Material disabled alpha (`0.38f` white) when disabled.
+ */
 @Composable
 private fun QueuePillButton(
     icon: ImageVector,
@@ -399,45 +406,45 @@ private fun QueuePillButton(
     onClick: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
-    val shape = RoundedCornerShape(SelectTubeRadius.Pill)
+    val shape = RoundedCornerShape(50)
     val bg = when {
-        active   -> colors.accent
-        enabled  -> colors.surface2
-        else     -> colors.surface2.copy(alpha = 0.45f)
+        active  -> colors.accent
+        enabled -> Color(0xFF1A1A1A)
+        else    -> Color(0xFF161618)
     }
     val fg = when {
-        active   -> colors.onAccent
-        enabled  -> colors.textPrimary
-        else     -> colors.textMuted.copy(alpha = 0.45f)
+        active  -> colors.onAccent
+        enabled -> colors.textPrimary
+        else    -> Color.White.copy(alpha = 0.38f)
     }
 
-    Surface(
-        shape    = shape,
-        color    = bg,
-        modifier = Modifier
+    Row(
+        modifier              = Modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(bg)
             .then(
-                if (!active) Modifier.hairlineBorder(shape, colors.hairline)
+                if (!active) Modifier.border(1.dp, Color(0x14FFFFFF), shape)
                 else Modifier
             )
-            .tactileClickable(enabled = enabled, onClick = onClick),
+            .tactileClickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier              = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector        = icon,
-                contentDescription = label,
-                tint               = fg,
-                modifier           = Modifier.size(14.dp),
-            )
-            Text(
-                text  = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = fg,
-            )
-        }
+        Icon(
+            imageVector        = icon,
+            contentDescription = label,
+            tint               = fg,
+            modifier           = Modifier.size(15.dp),
+        )
+        Text(
+            text     = label,
+            style    = MaterialTheme.typography.labelSmall,
+            color    = fg,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -452,26 +459,30 @@ private fun QueueRowItem(
     onRemove: (() -> Unit)?,
 ) {
     val colors = SelectTubeTheme.colors
-    val rowShape = RoundedCornerShape(SelectTubeRadius.Input)
+    val rowShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
     val thumbShape = RoundedCornerShape(6.dp)
 
     Row(
         modifier          = Modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .background(if (isCurrent) colors.surface3 else Color.Transparent)
+            .background(if (isCurrent) Color(0xFF1A1A1A) else Color.Transparent)
+            .then(
+                if (isCurrent) Modifier.border(1.dp, Color(0x14FFFFFF), rowShape)
+                else Modifier
+            )
             .tactileClickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier         = Modifier.width(26.dp),
+            modifier         = Modifier.width(24.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (isCurrent) {
                 Icon(
-                    imageVector        = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
-                    contentDescription = "Playing",
+                    imageVector        = if (isPlaying) Icons.Default.Pause else Icons.Default.Audiotrack,
+                    contentDescription = if (isPlaying) "Playing" else "Paused",
                     tint               = colors.accent,
                     modifier           = Modifier.size(16.dp),
                 )
@@ -484,10 +495,12 @@ private fun QueueRowItem(
             }
         }
 
+        Spacer(modifier = Modifier.width(4.dp))
+
         Box(
             modifier = Modifier
                 .width(64.dp)
-                .height(36.dp)
+                .aspectRatio(16f / 9f)
                 .clip(thumbShape)
                 .background(Color.Black)
                 .hairlineBorder(shape = thumbShape, color = colors.hairline),
@@ -502,9 +515,12 @@ private fun QueueRowItem(
             }
         }
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier            = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
                 text     = item.title.ifBlank { "Video" },
                 style    = MaterialTheme.typography.bodySmall,
@@ -516,8 +532,9 @@ private fun QueueRowItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text     = if (isCurrent) "Playing · ${item.channelName}" else item.channelName,
+                text     = item.channelName,
                 style    = MaterialTheme.typography.labelSmall,
                 color    = colors.textSecondary,
                 maxLines = 1,
@@ -537,8 +554,6 @@ private fun QueueRowItem(
                     modifier           = Modifier.size(18.dp),
                 )
             }
-        } else {
-            Spacer(modifier = Modifier.width(SelectTubeSpacing.MinTouchSize))
         }
     }
 }

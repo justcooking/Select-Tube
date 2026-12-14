@@ -21,52 +21,34 @@ enum class PlayerSheetAnchor {
 
 /**
  * Staged, non-linear visual interpolation metrics for morphing the full portrait player
- * smoothly into the floating matte-glass [IndustrialMiniPlayerCapsule] (and back).
+ * smoothly into the floating [IndustrialMiniPlayerCapsule] (and back).
  *
- * Driven by a single continuous [expandFraction] in `0f..1f` (`0f` = collapsed capsule,
- * `1f` = expanded full player) so the live `PlayerView` never recreates or snaps.
+ * Uses `12.dp` horizontal inset when collapsed to align cleanly with `FloatingDock`.
  */
 @Immutable
 data class PlayerTransitionMetrics(
-    /** `0f` = collapsed floating capsule, `1f` = expanded full player. */
     val expandFraction: Float,
-    /** Outer horizontal inset: `16.dp` floating capsule -> `0.dp` edge-to-edge full player. */
     val horizontalInset: Dp,
-    /** Outer corner radius: `18.dp` floating capsule -> `0.dp` full player. */
     val containerCornerRadius: Dp,
-    /** Video viewport width: `84.dp` capsule slot -> full screen width. */
     val videoWidth: Dp,
-    /** Video viewport height: `48.dp` capsule slot -> 16:9 expanded player height. */
     val videoHeight: Dp,
-    /** Video thumbnail inner corner radius: `8.dp` -> `0.dp`. */
     val videoCornerRadius: Dp,
-    /** Video start/top padding inside the capsule: `8.dp`/`6.dp` -> `0.dp`. */
     val videoStartPadding: Dp,
     val videoTopPadding: Dp,
-    /** Portrait details (title, actions, queue) fade out early (`0.60..1.0`) before the video shrinks. */
     val detailsAlpha: Float,
-    /** Mini-player title + controls fade in cleanly during the final `35%` of collapse (`0.0..0.35`). */
     val miniControlsAlpha: Float,
-    /** Subtle horizontal slide-in (`10.dp -> 0.dp`) for mini-player controls as it docks. */
     val miniControlsSlideX: Dp,
-    /** Matte-glass specular rim & shadow intensity (`1f` when floating capsule, `0f` when full screen). */
     val glassChromeAlpha: Float,
-    /** Background scrim behind the expanding player sheet. */
     val backdropScrimAlpha: Float,
-    /** Bottom 2dp progress hairline on the floating capsule (`1f` collapsed -> `0f` expanded). */
     val miniProgressAlpha: Float,
 )
 
-/**
- * Computes YouTube-grade staged transition values for [expandFraction] (`0f..1f`).
- */
 fun computePlayerTransitionMetrics(
     expandFraction: Float,
     screenWidth: Dp,
     expandedVideoHeight: Dp = screenWidth * (9f / 16f),
 ): PlayerTransitionMetrics {
     val p = expandFraction.coerceIn(0f, 1f)
-    // Slight ease-out curve on geometry makes the final settle into the floating capsule feel weightless
     val geoP = 1f - (1f - p) * (1f - p) * 0.25f - (1f - p) * 0.75f
     val smoothP = geoP.coerceIn(0f, 1f)
 
@@ -77,7 +59,7 @@ fun computePlayerTransitionMetrics(
 
     return PlayerTransitionMetrics(
         expandFraction        = p,
-        horizontalInset       = lerp(16.dp, 0.dp, smoothP),
+        horizontalInset       = lerp(12.dp, 0.dp, smoothP),
         containerCornerRadius = lerp(18.dp, 0.dp, smoothP),
         videoWidth            = lerp(84.dp, screenWidth, smoothP),
         videoHeight           = lerp(48.dp, expandedVideoHeight, smoothP),
@@ -93,13 +75,6 @@ fun computePlayerTransitionMetrics(
     )
 }
 
-/**
- * Velocity-aware, interruptible spring controller for dragging the player smoothly
- * between [PlayerSheetAnchor.EXPANDED] (`1f`) and [PlayerSheetAnchor.COLLAPSED] (`0f`).
- *
- * Carrying the user's real finger fling velocity into Compose's critically damped spring
- * eliminates the jarring velocity reset that makes manual `Animatable` sheets feel stiff.
- */
 @Stable
 class PlayerSheetController(
     initialAnchor: PlayerSheetAnchor,
@@ -109,7 +84,6 @@ class PlayerSheetController(
         initialValue = if (initialAnchor == PlayerSheetAnchor.EXPANDED) 1f else 0f,
     )
 
-    /** Current continuous expansion progress (`0f` = collapsed capsule, `1f` = expanded). */
     val expandFraction: Float
         get() = animatable.value
 
@@ -119,11 +93,6 @@ class PlayerSheetController(
     val isSettledExpanded: Boolean
         get() = animatable.value >= 0.99f && !animatable.isRunning
 
-    /**
-     * Applies a 1:1 vertical drag delta in pixels, normalized against [travelDistancePx].
-     * Downward drag (`deltaY > 0`) decreases [expandFraction] toward `0f` (collapsed);
-     * upward drag (`deltaY < 0`) increases [expandFraction] toward `1f` (expanded).
-     */
     fun dragBy(deltaYPx: Float, travelDistancePx: Float) {
         if (travelDistancePx <= 1f) return
         val deltaFraction = -deltaYPx / travelDistancePx
@@ -133,11 +102,6 @@ class PlayerSheetController(
         }
     }
 
-    /**
-     * Settles to [PlayerSheetAnchor.EXPANDED] or [PlayerSheetAnchor.COLLAPSED] using
-     * the pointer's release velocity (`velocityYPxPerSec`, positive = downward fling).
-     * Returns the chosen target anchor so the caller can sync ViewModel state & haptics.
-     */
     fun settle(
         velocityYPxPerSec: Float,
         travelDistancePx: Float,

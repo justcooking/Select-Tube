@@ -1,6 +1,5 @@
 package com.selecttube.app.ui.player
 
-import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,6 +8,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.util.Rational
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,17 +28,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
+import com.selecttube.app.ui.theme.Inter
 import com.selecttube.app.ui.theme.SelectTubePreviews
-import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
-import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.tactileClickable
 
 /**
@@ -90,7 +95,6 @@ object PlayerPipHelper {
     private fun safePipAspectRatio(width: Int, height: Int): Rational {
         if (width <= 0 || height <= 0) return Rational(16, 9)
         val raw = width.toFloat() / height.toFloat()
-        // Android strictly enforces aspect ratio within [0.418410, 2.390000]
         val clamped = raw.coerceIn(0.45f, 2.35f)
         val scaledW = (clamped * 1000f).toInt().coerceAtLeast(450)
         return Rational(scaledW, 1000)
@@ -127,8 +131,7 @@ fun rememberIsInPictureInPictureMode(): State<Boolean> {
 }
 
 /**
- * Monochrome matte-glass Pop-up Player action button designed to sit right alongside
- * Background, Queue, and Speed in the player's portrait action bar.
+ * Standardized Pop-up Player action button for the 4-button portrait action row.
  */
 @Composable
 fun PopupPlayerActionButton(
@@ -147,8 +150,12 @@ fun PopupPlayerActionButton(
 }
 
 /**
- * Unified pure-monochrome matte-glass action button for the player portrait action row
+ * Standardized 4-button action card for the portrait player action row
  * (Background, Pop-up, Queue, Speed).
+ *
+ * Strict geometry:
+ * - Fixed `58.dp` height, `14.dp` corner radius, `#1A1A1A` fill, `1.dp` `#14FFFFFF` stroke
+ * - Centered `20.dp` icon above a strict single-line `12.sp` Medium label (`4.dp` gap, `6.dp` horizontal padding)
  */
 @Composable
 fun PlayerActionBarButton(
@@ -161,35 +168,52 @@ fun PlayerActionBarButton(
 ) {
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
-    val chipShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
-    val fgColor = when {
-        !enabled -> colors.textMuted.copy(alpha = 0.45f)
+    val cardShape = RoundedCornerShape(14.dp)
+    val surfaceFill = Color(0xFF1A1A1A)
+    val borderStroke = if (active) Color(0x2EFFFFFF) else Color(0x14FFFFFF)
+
+    val iconTint = when {
+        !enabled -> Color.White.copy(alpha = 0.38f)
         active   -> colors.accent
         else     -> colors.textPrimary
+    }
+    val labelColor = when {
+        !enabled -> Color.White.copy(alpha = 0.38f)
+        active   -> colors.accent
+        else     -> colors.textSecondary
     }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier            = modifier
-            .matteGlass(shape = chipShape, elevated = active)
+            .height(58.dp)
+            .clip(cardShape)
+            .background(surfaceFill)
+            .border(width = 1.dp, color = borderStroke, shape = cardShape)
             .tactileClickable(enabled = enabled) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 6.dp),
     ) {
         Icon(
             imageVector        = icon,
             contentDescription = label,
-            tint               = fgColor,
+            tint               = iconTint,
             modifier           = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text  = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (active) colors.accent else colors.textSecondary,
+            text       = label,
+            fontFamily = FontFamily.Inter,
+            fontWeight = FontWeight.Medium,
+            fontSize   = 12.sp,
+            lineHeight = 14.sp,
+            color      = labelColor,
+            maxLines   = 1,
+            softWrap   = false,
+            overflow   = TextOverflow.Ellipsis,
         )
     }
 }

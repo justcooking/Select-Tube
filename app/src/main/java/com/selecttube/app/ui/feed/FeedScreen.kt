@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -304,6 +307,10 @@ fun FeedScreen(
         )
     }
 
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomNavTotalHeight = 78.dp // 58dp pill + 20dp vertical margins
+    val miniPlayerTotalHeight = 74.dp // 64dp capsule + 10dp vertical gap
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(colors.surface0)) {
         val isWideScreen = maxWidth >= 600.dp
         val gridColumns = when {
@@ -311,7 +318,12 @@ fun FeedScreen(
             maxWidth >= 600.dp -> 2
             else               -> 1
         }
-        val listBottomPadding = if (isWideScreen) 96.dp else 168.dp
+        // Dynamic bottom clearance: (BottomNavHeight + MiniPlayerHeight + 24dp) when mini-player is active
+        val listBottomPadding = when {
+            isWideScreen       -> navBarBottomInset + (if (isCurrentlyPlaying) miniPlayerTotalHeight else 0.dp) + 24.dp
+            isCurrentlyPlaying -> navBarBottomInset + bottomNavTotalHeight + miniPlayerTotalHeight + 24.dp
+            else               -> navBarBottomInset + bottomNavTotalHeight + 24.dp
+        }
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen) {
@@ -539,6 +551,7 @@ fun FeedScreen(
                                     onDeleteItem   = viewModel::deleteHistoryItem,
                                     onClearHistory = viewModel::clearWatchHistory,
                                     onMoreOptions  = { target -> activeActionTarget = target },
+                                    bottomPadding  = listBottomPadding,
                                 )
                             }
                         }
@@ -740,7 +753,6 @@ private fun ContinueWatchingHero(
                 }
             }
 
-            // Bottom progress hairline clipped cleanly inside cardShape
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

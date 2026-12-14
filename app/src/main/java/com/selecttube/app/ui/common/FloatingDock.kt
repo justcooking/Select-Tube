@@ -2,6 +2,7 @@ package com.selecttube.app.ui.common
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,15 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,9 +57,14 @@ data class DockDestination(
     val badgeCount: Int = 0,
 )
 
+private val OverlaySurfaceDark = Color(0xEB161618) // ~92% opacity high-contrast dark surface
+private val OverlayBorderStroke = Color(0x1AFFFFFF) // 10% white border stroke
+
 /**
- * Slim floating matte-glass pill dock replacing the default Material 3 NavigationBar.
- * Includes a subtle bottom edge fade mask so scrolling content dissolves cleanly beneath the dock.
+ * Slim floating high-contrast dark bottom navigation pill.
+ * Respects `navigationBarsPadding()` and uses `12.dp` horizontal margins,
+ * `#EB161618` surface, `1.dp` `#1AFFFFFF` stroke, and `8.dp` elevation shadow
+ * so scrolling feed thumbnails/titles never bleed through.
  */
 @Composable
 fun FloatingDock(
@@ -79,20 +83,22 @@ fun FloatingDock(
             .background(
                 Brush.verticalGradient(
                     0.0f to Color.Transparent,
-                    0.45f to colors.surface0.copy(alpha = 0.78f),
+                    0.45f to colors.surface0.copy(alpha = 0.82f),
                     1.0f to colors.surface0,
                 ),
             )
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier              = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
-                .shadow(elevation = 16.dp, shape = dockShape, clip = false)
-                .matteGlass(shape = dockShape, elevated = true)
+                .shadow(elevation = 8.dp, shape = dockShape, clip = false)
+                .clip(dockShape)
+                .background(OverlaySurfaceDark)
+                .border(width = 1.dp, color = OverlayBorderStroke, shape = dockShape)
                 .padding(horizontal = 5.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment     = Alignment.CenterVertically,
@@ -103,7 +109,7 @@ fun FloatingDock(
                 val itemShape = RoundedCornerShape(SelectTubeRadius.Dock - 4.dp)
 
                 val containerColor by animateColorAsState(
-                    targetValue   = if (isSelected) colors.surface3.copy(alpha = 0.9f) else Color.Transparent,
+                    targetValue   = if (isSelected) colors.surface3 else Color.Transparent,
                     animationSpec = SelectTubeMotion.snappySpring(),
                     label         = "dockItemBg",
                 )
@@ -152,6 +158,7 @@ fun FloatingDock(
                         style    = MaterialTheme.typography.labelSmall,
                         color    = contentColor,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -161,7 +168,7 @@ fun FloatingDock(
 }
 
 /**
- * Adaptive monochrome matte-glass navigation rail for tablets, foldables, and landscape phones (>= 600dp).
+ * Adaptive monochrome navigation rail for tablets, foldables, and landscape phones (>= 600dp).
  */
 @Composable
 fun SelectTubeNavRail(

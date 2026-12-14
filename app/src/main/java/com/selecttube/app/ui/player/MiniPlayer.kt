@@ -1,6 +1,7 @@
 package com.selecttube.app.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -61,13 +62,15 @@ import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
-import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.tactileClickable
 
+private val MiniPlayerSurfaceDark = Color(0xEB161618) // ~92% opacity high-contrast dark surface
+private val MiniPlayerBorderStroke = Color(0x1AFFFFFF)
+
 /**
- * Reusable floating matte-glass industrial mini-player capsule.
- * Can be rendered standalone via [MiniPlayer] or dropped directly into
- * PlayerScreen's collapsed state with a live [videoPreviewSlot].
+ * Floating high-contrast dark industrial mini-player capsule.
+ * Uses `#EB161618` surface, `1.dp` `#1AFFFFFF` border, and `8.dp` shadow elevation
+ * so feed thumbnails and titles underneath never bleed through.
  */
 @Composable
 fun IndustrialMiniPlayerCapsule(
@@ -92,8 +95,10 @@ fun IndustrialMiniPlayerCapsule(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(elevation = 14.dp, shape = capsuleShape, clip = false)
-            .matteGlass(shape = capsuleShape, elevated = true)
+            .shadow(elevation = 8.dp, shape = capsuleShape, clip = false)
+            .clip(capsuleShape)
+            .background(MiniPlayerSurfaceDark)
+            .border(width = 1.dp, color = MiniPlayerBorderStroke, shape = capsuleShape)
             .tactileClickable(pressedScale = 0.985f, onClick = onExpand),
     ) {
         Row(
@@ -103,7 +108,6 @@ fun IndustrialMiniPlayerCapsule(
                 .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Hairline-framed rounded preview thumbnail / live video surface
             Box(
                 modifier         = Modifier
                     .width(84.dp)
@@ -223,7 +227,7 @@ fun IndustrialMiniPlayerCapsule(
 }
 
 /**
- * Floating matte-glass mini-player capsule designed to sit cleanly above FloatingDock.
+ * Floating high-contrast mini-player capsule with matching `12.dp` horizontal margins.
  */
 @Composable
 fun MiniPlayer(
@@ -257,7 +261,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         IndustrialMiniPlayerCapsule(
             title             = info.title,
@@ -306,7 +310,7 @@ private fun IndustrialMiniPlayerPreview() {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(SelectTubeTheme.colors.surface0)
-                .padding(16.dp),
+                .padding(12.dp),
         ) {
             IndustrialMiniPlayerCapsule(
                 title             = "Dieter Rams & Quiet Hardware",
