@@ -403,6 +403,18 @@ a {
   color: var(--text);
 }
 
+.footer-author {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.footer-author:hover {
+  color: var(--text);
+  text-decoration-color: var(--text);
+}
+
 @media (max-width: 720px) {
   .nav-links a:not(:last-child) {
     display: none;
