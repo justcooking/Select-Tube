@@ -1,14 +1,14 @@
 # Select Tube
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20(v1.0.11)-2979FF?style=for-the-badge&logo=android&logoColor=white)](https://github.com/justcooking/Select-Tube/releases/download/v1.0.11/SelectTube-v1.0.11.apk)
-[![Release](https://img.shields.io/github/v/release/justcooking/Select-Tube?style=for-the-badge&color=success)](https://github.com/justcooking/Select-Tube/releases/latest)
-[![Website](https://img.shields.io/badge/Website-select%20tube-0D0E14?style=for-the-badge&logo=githubpages&logoColor=white)](https://justcooking.github.io/Select-Tube/)
+[![Download APK](https://img.shields.io/badge/Download-APK%20(v1.0.16)-161618?style=for-the-badge&logo=android&logoColor=F2F0EB)](https://github.com/justcooking/Select-Tube/releases/download/v1.0.16/SelectTube-v1.0.16.apk)
+[![Release](https://img.shields.io/github/v/release/justcooking/Select-Tube?style=for-the-badge&color=F2F0EB&labelColor=161618)](https://github.com/justcooking/Select-Tube/releases/latest)
+[![Website](https://img.shields.io/badge/Website-select%20tube-000000?style=for-the-badge&logo=githubpages&logoColor=F2F0EB)](https://justcooking.github.io/Select-Tube/)
 
-> 📲 **[Click here to download SelectTube v1.0.11 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.0.11/SelectTube-v1.0.11.apk)** directly to your Android phone, or visit the **[Select Tube Website](https://justcooking.github.io/Select-Tube/)** (source in [`docs/`](docs/)).
+> 📲 **[Click here to download SelectTube v1.0.16 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.0.16/SelectTube-v1.0.16.apk)** directly to your Android phone, or visit the **[Select Tube Website](https://justcooking.github.io/Select-Tube/)** (source in [`docs/`](docs/)).
 
 A strictly curated, subscription-only YouTube client for Android. Select Tube shows videos **only** from channels and playlists you explicitly approve — everywhere in the app. There are no algorithmic recommendations, no trending pages, no comment rabbit holes, and zero ads.
 
-Inspired by NewPipe's extractor technology, Select Tube is built entirely from scratch as a modern, distraction-free Jetpack Compose application.
+Built from scratch in Kotlin and Jetpack Compose with a **cinema-dark pure monochrome + matte-glass interface**, powered by [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) and AndroidX Media3.
 
 ---
 
@@ -56,10 +56,12 @@ Select Tube supports two distinct modes selected during initial onboarding:
 
 ## 🎬 Audio & Video Player
 
-- **Sliding MiniPlayer Sheet:** Smooth gesture-driven bottom sheet transitions between the full player and a compact mini player floating above the navigation bar.
-- **Adaptive Stream Merging:** Combines the best 1080p/720p video streams with high-bitrate audio streams via ExoPlayer's `MergingMediaSource`.
-- **Playback Controls:** Double-tap to seek (10s increments with visual ripple), speed control, video quality selection, audio track switcher, subtitle selector, and chapter markers.
-- **Background & Screen-Off Play:** Powered by Android `MediaSessionService` (`PlaybackService`) with system notification controls and headphone unplug auto-pause.
+- **60fps Morphing Mini-Player Capsule:** Smooth velocity-aware `TextureView` transition between the full portrait player and a floating matte-glass capsule synchronized with the bottom dock.
+- **Picture-in-Picture (Pop-up Player):** One-tap PiP mode with aspect-ratio clamping, seamless resize, and edge-to-edge video playback.
+- **Machined Hardware Scrubber & Chapters:** Custom timeline scrubber with chapter notches, haptic detents, and YouTube-style chapter section cards.
+- **Adaptive Stream Merging & Auto-Recovery:** Combines 1080p/720p video with high-bitrate audio via ExoPlayer's `MergingMediaSource`, with automatic mid-video stream re-resolution and chunked range resilience.
+- **Playback Controls & Queue:** Double-tap 10s seek, hardware-style speed dial, **Skip Silence**, quality/audio/subtitle switchers, **Play Queue** with shuffle, **Sleep Timer**, **Save Queue as Playlist**, and an end-of-video **Replay** backdrop.
+- **Background & Screen-Off Play:** Powered by Android `MediaSessionService` (`PlaybackService`) with lock-screen controls, gapless next-video preloading, and headphone unplug auto-pause.
 
 ---
 
@@ -67,15 +69,15 @@ Select Tube supports two distinct modes selected during initial onboarding:
 
 ### Prerequisites
 - **JDK 17** or newer
-- **Android Studio** (Jellyfish 2023.3.1 or newer recommended)
-- **Android SDK:** `compileSdk 34`, `minSdk 26` (Android 8.0 Oreo and above)
+- **Android Studio** (Meerkat / Narwhal or newer recommended for AGP 9)
+- **Android SDK:** `compileSdk 37` (minor API 1), `targetSdk 35`, `minSdk 26` (Android 8.0 Oreo and above)
 
 ### Building from Source
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/select-tube.git
-cd select-tube
+git clone https://github.com/justcooking/Select-Tube.git
+cd Select-Tube
 
 # Build the Debug APK
 ./gradlew assembleDebug
@@ -91,11 +93,12 @@ The compiled APK will be located at:
 
 ## 🗄️ Architecture & Tech Stack
 
-- **UI Framework:** 100% Jetpack Compose with Material 3 design and dynamic theming.
+- **UI Framework:** 100% Jetpack Compose (Material 3 Expressive + custom monochrome matte-glass / liquid-glass design system).
 - **Architecture:** Unidirectional Data Flow (UDF) with MVVM, Kotlin Coroutines, and `StateFlow`.
+- **Build Toolchain:** Gradle 9.5.0, AGP 9.3.1 (built-in Kotlin 2.2.10), KSP 2.3.15.
 - **Dependency Injection:** Hilt.
 - **Database & Persistence:** Room with explicit non-destructive schema migrations; Jetpack DataStore Preferences for settings and credentials.
-- **Media Playback:** AndroidX Media3 (ExoPlayer + MediaSession).
+- **Media Playback:** AndroidX Media3 (ExoPlayer + `MediaSessionService`).
 - **YouTube Extraction:** NewPipe Extractor via OkHttp.
 - **Image Loading:** Coil.
 - **Security:** BCrypt for parent master password hashing.
@@ -106,3 +109,5 @@ The compiled APK will be located at:
 
 This project is licensed under the **GNU General Public License v3.0 (GPLv3)** — see the [LICENSE](LICENSE) file for details.
 Select Tube uses [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor), which is licensed under GPLv3.
+
+Built by [Nejad Ihsan](https://nejadihsan.me).
