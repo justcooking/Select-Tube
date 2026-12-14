@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.15
+- Fixed end-of-video completion to show the thumbnail backdrop with a centered Replay button instead of "Source error"
+- Added `replay()` support and synced ended state across the player and queue sheets
+- Removed the white borders around the collapsed mini-player capsule and its video thumbnail
+
 ## v1.0.14
 - Upgraded player-to-mini-player morph to 60fps `TextureView` with synchronized floating dock slide and non-overlapping choreography
 - Unified top video overlay controls (`CC`, `1x`, audio, quality, queue, fullscreen) with consistent monochrome pills
