@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.16
+- Fixed playback state machine when switching videos so old timestamps never bleed into new videos or Watch History
+- Fixed Replay button responsiveness and stream recovery so tapping Replay always restarts from 0:00
+- Added automatic mid-video stream recovery for transient IO/HTTP/source errors and improved scrubber/chunked playback stability
+
 ## v1.0.15
 - Fixed end-of-video completion to show the thumbnail backdrop with a centered Replay button instead of "Source error"
 - Added `replay()` support and synced ended state across the player and queue sheets
