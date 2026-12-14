@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.12
+- Added Matte Glass and Liquid Glass surfaces across the player and floating mini-player capsule
+- Replaced the player timeline with the machined hardware `PlayerScrubber` with chapter notches and haptic feedback
+- Wired the modular speed dial, chapters, and queue sheets into the player and fixed monochrome contrast on badges, overlay pills, and dialogs
+
 ## v1.0.11
 - Pure monochrome cinema-dark UI overhaul across Feed, Onboarding, Recents, and Settings
 - New floating monochrome bottom dock, editorial video cards, and fused MiniPlayer

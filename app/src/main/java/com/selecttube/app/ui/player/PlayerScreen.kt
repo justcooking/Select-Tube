@@ -1,4 +1,4 @@
-package com.selecttube.app.ui.player
+﻿package com.selecttube.app.ui.player
 
 import android.Manifest
 import android.app.Activity
@@ -25,6 +25,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -105,8 +106,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -130,17 +129,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -174,9 +176,9 @@ import com.selecttube.app.data.youtube.ResolvedPlaybackInfo
 import com.selecttube.app.playback.PlaybackState
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.playback.SleepTimerInfo
-import com.selecttube.app.ui.theme.Brand500
-import com.selecttube.app.ui.theme.Brand700
-import com.selecttube.app.ui.theme.Brand900
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.liquidGlass
+import com.selecttube.app.ui.theme.matteGlass
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -346,7 +348,7 @@ fun PlayerScreen(
     var isAudioMenuOpen by rememberSaveable { mutableStateOf(false) }
     var isSubtitleMenuOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Subtitle cues state — updated via Player.Listener, cleared when subtitle changes/disabled
+    // Subtitle cues state â€” updated via Player.Listener, cleared when subtitle changes/disabled
     var currentCues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
 
     LaunchedEffect(state.selectedSubtitle) {
@@ -464,6 +466,8 @@ fun PlayerScreen(
         val screenWidth = maxWidth
         val screenHeight = maxHeight
         val density = LocalDensity.current
+        val colors = SelectTubeTheme.colors
+        val haptic = LocalHapticFeedback.current
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val miniPlayerHeight = 64.dp
@@ -593,21 +597,34 @@ fun PlayerScreen(
         }
 
         val sheetHeight = if (inFullscreenMode) screenHeight else lerpDp(miniPlayerHeight, screenHeight, progress)
+        val capsuleHorizontalPadding = lerpDp(16.dp, 0.dp, progress)
+        val capsuleCornerRadius = lerpDp(18.dp, 0.dp, progress)
+        val capsuleShape = RoundedCornerShape(capsuleCornerRadius)
+        val isCollapsed = !inFullscreenMode && progress < 0.4f
 
         // Entire Sliding Sheet Container
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(sheetHeight)
                 .offset { IntOffset(0, with(density) { currentSheetOffsetY.roundToPx() }) }
+                .padding(horizontal = capsuleHorizontalPadding)
+                .then(
+                    if (isCollapsed) {
+                        Modifier
+                            .shadow(elevation = 14.dp, shape = capsuleShape, clip = false)
+                            .matteGlass(shape = capsuleShape, elevated = true)
+                    } else {
+                        Modifier
+                            .clip(capsuleShape)
+                            .background(colors.surface0)
+                    },
+                )
                 .clipToBounds(),
-            color = if (progress > 0.4f) Brand900 else Brand700,
-            tonalElevation = if (progress < 0.4f) 8.dp else 0.dp,
-            shadowElevation = if (progress < 0.4f) 8.dp else 0.dp,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
 
-                // 1. Top status bar blue block (fades in when nearing full expansion in portrait)
+                // 1. Top status bar block (fades in when nearing full expansion in portrait)
                 if (!inFullscreenMode && progress > 0.6f) {
                     val statusAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
                     Box(
@@ -616,11 +633,11 @@ fun PlayerScreen(
                             .height(statusBarHeight)
                             .align(Alignment.TopCenter)
                             .alpha(statusAlpha)
-                            .background(Brand500),
+                            .background(Color.Black),
                     )
                 }
 
-                // 2. Mini Player Top Divider & 2dp Progress Bar (visible when collapsed / collapsing)
+                // 2. Mini Player Bottom 2dp Progress Hairline (visible when collapsed / collapsing)
                 if (progress < 0.4f) {
                     val miniBarAlpha = ((0.4f - progress) / 0.4f).coerceIn(0f, 1f)
                     val progressFraction = if (state.durationMs > 0L) {
@@ -629,42 +646,33 @@ fun PlayerScreen(
                         0f
                     }
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .alpha(miniBarAlpha),
+                            .height(2.dp)
+                            .align(Alignment.BottomCenter)
+                            .alpha(miniBarAlpha)
+                            .background(colors.hairline),
                     ) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                        ) {
-                            if (progressFraction > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(fraction = progressFraction)
-                                        .fillMaxHeight()
-                                        .background(Color(0xFF2979FF)),
-                                )
-                            }
+                        if (progressFraction > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction = progressFraction)
+                                    .fillMaxHeight()
+                                    .background(colors.accent),
+                            )
                         }
                     }
                 }
 
-                // 3. Mini Player Controls Row (right of the 96dp preview inside 64dp bar)
+                // 3. Mini Player Controls Row (right of the 84dp preview inside 64dp capsule)
                 if (progress < 0.4f) {
                     val miniControlsAlpha = ((0.4f - progress) / 0.4f).coerceIn(0f, 1f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(miniPlayerHeight)
-                            .padding(start = 112.dp, end = 8.dp)
+                            .padding(start = 100.dp, end = 6.dp)
                             .align(Alignment.TopStart)
                             .alpha(miniControlsAlpha)
                             .clickable(enabled = progress < 0.15f) { viewModel.expandPlayer() },
@@ -680,7 +688,7 @@ fun PlayerScreen(
                                 text = state.playbackInfo?.title.orEmpty().ifBlank { "Playing video" },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -688,7 +696,7 @@ fun PlayerScreen(
                                 Text(
                                     text = state.playbackInfo?.channelName.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -696,40 +704,52 @@ fun PlayerScreen(
                         }
 
                         IconButton(
-                            onClick = { viewModel.togglePlayPause() },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.togglePlayPause()
+                            },
                             enabled = progress < 0.2f,
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
 
                         if (hasNextInQueue) {
                             IconButton(
-                                onClick = { viewModel.playNext() },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.playNext()
+                                },
                                 enabled = progress < 0.2f,
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SkipNext,
                                     contentDescription = "Next video",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp),
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
 
                         IconButton(
-                            onClick = { viewModel.stop() },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.stop()
+                            },
                             enabled = progress < 0.2f,
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp),
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }
@@ -833,12 +853,12 @@ fun PlayerScreen(
                                         modifier = Modifier
                                             .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(Brand500),
+                                            .background(colors.accent),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = state.playbackInfo?.channelName?.take(1)?.uppercase() ?: "C",
-                                            color = Color.White,
+                                            color = colors.onAccent,
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
@@ -974,8 +994,8 @@ fun PlayerScreen(
                                     badge = {
                                         if (queue.isNotEmpty()) {
                                             Badge(
-                                                containerColor = Brand500,
-                                                contentColor = Color.White,
+                                                containerColor = colors.accent,
+                                                contentColor = colors.onAccent,
                                             ) {
                                                 Text("${queue.size}")
                                             }
@@ -985,7 +1005,7 @@ fun PlayerScreen(
                                     Icon(
                                         imageVector = Icons.Default.QueueMusic,
                                         contentDescription = "Queue",
-                                        tint = if (queue.isNotEmpty()) Brand500 else Color.White,
+                                        tint = if (queue.isNotEmpty()) colors.accent else colors.textPrimary,
                                         modifier = Modifier.size(24.dp),
                                     )
                                 }
@@ -993,7 +1013,7 @@ fun PlayerScreen(
                                 Text(
                                     text = "Queue",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (queue.isNotEmpty()) Brand500 else Color.White,
+                                    color = if (queue.isNotEmpty()) colors.accent else colors.textPrimary,
                                 )
                             }
 
@@ -1010,17 +1030,17 @@ fun PlayerScreen(
                                 Icon(
                                     imageVector = Icons.Default.Speed,
                                     contentDescription = "Playback speed and skip silence",
-                                    tint = if (speedActive) Color(0xFF2979FF) else Color.White,
+                                    tint = if (speedActive) colors.accent else colors.textPrimary,
                                     modifier = Modifier.size(24.dp),
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = buildString {
                                         append(formatSpeedLabel(state.playbackSpeed))
-                                        if (state.skipSilenceEnabled) append(" • Skip")
+                                        if (state.skipSilenceEnabled) append(" â€¢ Skip")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (speedActive) Color(0xFF2979FF) else Color.White,
+                                    color = if (speedActive) colors.accent else colors.textPrimary,
                                 )
                             }
                         }
@@ -1074,13 +1094,13 @@ fun PlayerScreen(
                                                 ) {
                                                     Surface(
                                                         shape = RoundedCornerShape(4.dp),
-                                                        color = Color(0xFF2979FF).copy(alpha = 0.2f),
+                                                        color = colors.surface3,
                                                     ) {
                                                         Text(
                                                             text = timestampStr,
                                                             style = MaterialTheme.typography.labelMedium,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = Color(0xFF2979FF),
+                                                            color = colors.accent,
                                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                                         )
                                                     }
@@ -1115,6 +1135,7 @@ fun PlayerScreen(
                                                 content = description.orEmpty(),
                                                 type = descType,
                                                 uriHandler = uriHandler,
+                                                linkColor = colors.accent,
                                                 onSeekTo = { targetMs ->
                                                     viewModel.seekTo(targetMs)
                                                     lastUserInteractionTime = System.currentTimeMillis()
@@ -1135,10 +1156,9 @@ fun PlayerScreen(
                         // Queue section (includes currently playing, played, and upcoming videos)
                         if (queue.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(18.dp))
-                            QueueSection(
+                            PlayerQueueSection(
                                 queue = queue,
                                 currentQueueIndex = currentQueueIndex,
-                                currentPlayback = state.playbackInfo,
                                 isPlaying = state.isPlaying,
                                 sleepTimer = sleepTimer,
                                 onPlayItem = { index ->
@@ -1147,16 +1167,16 @@ fun PlayerScreen(
                                 onRemoveItem = { index ->
                                     viewModel.removeQueueItem(index)
                                 },
-                                onClearQueue = {
-                                    viewModel.clearQueue()
-                                },
                                 onShuffleQueue = {
                                     viewModel.shuffleQueue()
+                                },
+                                onClearQueue = {
+                                    viewModel.clearQueue()
                                 },
                                 onOpenSleepTimer = {
                                     showSleepTimerDialog = true
                                 },
-                                onOpenSavePlaylist = {
+                                onSaveAsPlaylist = {
                                     showSavePlaylistDialog = true
                                 },
                                 onOpenFullQueue = {
@@ -1170,10 +1190,11 @@ fun PlayerScreen(
                 // 5. THE SINGLE PERSISTENT VIDEO CONTAINER
                 // Smoothly interpolates width, height, X offset, Y offset and corner radius
                 val videoLeft = lerpDp(8.dp, 0.dp, progress)
-                val videoTop = lerpDp(5.dp, statusBarHeight, progress)
-                val videoWidth = lerpDp(96.dp, screenWidth, progress)
-                val videoHeight = lerpDp(54.dp, screenWidth * (9f / 16f), progress)
-                val videoCornerRadius = lerpDp(4.dp, 0.dp, progress)
+                val videoTop = lerpDp(8.dp, statusBarHeight, progress)
+                val videoWidth = lerpDp(84.dp, screenWidth, progress)
+                val videoHeight = lerpDp(48.dp, screenWidth * (9f / 16f), progress)
+                val videoCornerRadius = lerpDp(8.dp, 0.dp, progress)
+                val videoShape = RoundedCornerShape(videoCornerRadius)
 
                 val videoBoxModifier = if (inFullscreenMode) {
                     Modifier
@@ -1188,7 +1209,14 @@ fun PlayerScreen(
                             )
                         }
                         .size(videoWidth, videoHeight)
-                        .clip(RoundedCornerShape(videoCornerRadius))
+                        .clip(videoShape)
+                        .then(
+                            if (progress < 0.4f) {
+                                Modifier.border(0.5.dp, colors.hairlineStrong, videoShape)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(dragGestureModifier)
                 }
 
@@ -1495,30 +1523,33 @@ fun PlayerScreen(
                                         val availableSubtitles = state.playbackInfo?.availableSubtitles.orEmpty()
                                         if (availableSubtitles.isNotEmpty()) {
                                             Box {
+                                                val subActive = state.selectedSubtitle != null
+                                                val subPillShape = RoundedCornerShape(8.dp)
                                                 Surface(
                                                     onClick = {
                                                         isSubtitleMenuOpen = true
                                                         controlsVisible = true
                                                         lastUserInteractionTime = System.currentTimeMillis()
                                                     },
-                                                    shape = RoundedCornerShape(4.dp),
-                                                    color = if (state.selectedSubtitle != null) Brand500.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.55f),
+                                                    shape = subPillShape,
+                                                    color = if (subActive) colors.accent else Color.Transparent,
+                                                    modifier = if (!subActive) Modifier.liquidGlass(shape = subPillShape) else Modifier,
                                                 ) {
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                                     ) {
                                                         Icon(
-                                                            imageVector = if (state.selectedSubtitle != null) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                                                            imageVector = if (subActive) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
                                                             contentDescription = "Subtitles",
-                                                            tint = Color.White,
+                                                            tint = if (subActive) colors.onAccent else Color.White,
                                                             modifier = Modifier.size(16.dp),
                                                         )
-                                                        if (state.selectedSubtitle != null) {
+                                                        if (subActive) {
                                                             Spacer(modifier = Modifier.width(4.dp))
                                                             Text(
                                                                 text = state.selectedSubtitle.orEmpty(),
-                                                                color = Color.White,
+                                                                color = colors.onAccent,
                                                                 style = MaterialTheme.typography.labelMedium,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
@@ -1541,7 +1572,7 @@ fun PlayerScreen(
                                                             Text(
                                                                 text = "Off",
                                                                 fontWeight = if (state.selectedSubtitle == null) FontWeight.Bold else FontWeight.Normal,
-                                                                color = if (state.selectedSubtitle == null) Brand500 else Color.Unspecified,
+                                                                color = if (state.selectedSubtitle == null) colors.accent else Color.Unspecified,
                                                             )
                                                         },
                                                         onClick = {
@@ -1557,7 +1588,7 @@ fun PlayerScreen(
                                                                 Text(
                                                                     text = sub.displayName,
                                                                     fontWeight = if (sub.displayName == state.selectedSubtitle) FontWeight.Bold else FontWeight.Normal,
-                                                                    color = if (sub.displayName == state.selectedSubtitle) Brand500 else Color.Unspecified,
+                                                                    color = if (sub.displayName == state.selectedSubtitle) colors.accent else Color.Unspecified,
                                                                 )
                                                             },
                                                             onClick = {
@@ -1575,14 +1606,16 @@ fun PlayerScreen(
 
                                         // Speed & Skip Silence button
                                         val isSpeedOrSkipActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
+                                        val speedPillShape = RoundedCornerShape(8.dp)
                                         Surface(
                                             onClick = {
                                                 showSpeedSheet = true
                                                 controlsVisible = true
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = if (isSpeedOrSkipActive) Color(0xFF2979FF).copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.55f),
+                                            shape = speedPillShape,
+                                            color = if (isSpeedOrSkipActive) colors.accent else Color.Transparent,
+                                            modifier = if (!isSpeedOrSkipActive) Modifier.liquidGlass(shape = speedPillShape) else Modifier,
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1591,13 +1624,13 @@ fun PlayerScreen(
                                                 Icon(
                                                     imageVector = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
                                                     contentDescription = "Playback speed & skip silence",
-                                                    tint = Color.White,
+                                                    tint = if (isSpeedOrSkipActive) colors.onAccent else Color.White,
                                                     modifier = Modifier.size(14.dp),
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
                                                     text = formatSpeedLabel(state.playbackSpeed),
-                                                    color = Color.White,
+                                                    color = if (isSpeedOrSkipActive) colors.onAccent else Color.White,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
                                                 )
@@ -1656,7 +1689,7 @@ fun PlayerScreen(
                                                                 Text(
                                                                     text = track,
                                                                     fontWeight = if (track == state.audioTrack) FontWeight.Bold else FontWeight.Normal,
-                                                                    color = if (track == state.audioTrack) Brand500 else Color.Unspecified,
+                                                                    color = if (track == state.audioTrack) colors.accent else Color.Unspecified,
                                                                 )
                                                             },
                                                             onClick = {
@@ -1708,7 +1741,7 @@ fun PlayerScreen(
                                                             Text(
                                                                 text = q,
                                                                 fontWeight = if (q == state.videoQuality) FontWeight.Bold else FontWeight.Normal,
-                                                                color = if (q == state.videoQuality) Brand500 else Color.Unspecified,
+                                                                color = if (q == state.videoQuality) colors.accent else Color.Unspecified,
                                                             )
                                                         },
                                                         onClick = {
@@ -1734,8 +1767,8 @@ fun PlayerScreen(
                                                 badge = {
                                                     if (queue.isNotEmpty()) {
                                                         Badge(
-                                                            containerColor = Brand500,
-                                                            contentColor = Color.White,
+                                                            containerColor = colors.accent,
+                                                            contentColor = colors.onAccent,
                                                         ) {
                                                             Text("${queue.size}")
                                                         }
@@ -1857,17 +1890,10 @@ fun PlayerScreen(
                                     }
                                 }
 
-                                // Bottom row: Timestamps + Chapter selector (like YouTube) + Sleek progress scrubber
+                                // Bottom row: Machined Hardware Timeline Scrubber + Chapters
                                 val overlayChapters = state.playbackInfo?.chapters.orEmpty()
-                                val activePosMs = scrubPositionMs ?: state.currentPositionMs
-                                val currentChapter = remember(overlayChapters, activePosMs) {
-                                    overlayChapters.lastOrNull { (it.startSeconds * 1000L) <= activePosMs }
-                                        ?: overlayChapters.firstOrNull()
-                                }
-                                val current = activePosMs.toFloat()
-                                val duration = maxOf(state.durationMs.toFloat(), 1f)
 
-                                Column(
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .align(Alignment.BottomCenter)
@@ -1881,183 +1907,25 @@ fun PlayerScreen(
                                             vertical = if (inFullscreenMode) (if (isLandscape) 12.dp else 24.dp) else 6.dp,
                                         ),
                                 ) {
-                                    if (overlayChapters.isNotEmpty() && currentChapter != null) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(bottom = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "${formatTime(activePosMs)} / ${formatTime(state.durationMs)}",
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                                fontWeight = FontWeight.Medium,
-                                                color = Color.White,
-                                            )
-
-                                            Text(
-                                                text = "  •  ",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = Color.White.copy(alpha = 0.6f),
-                                            )
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f, fill = false)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable {
-                                                        showChaptersSheet = true
-                                                        lastUserInteractionTime = System.currentTimeMillis()
-                                                    }
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = currentChapter.title,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.92f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
-                                                )
-                                                Spacer(modifier = Modifier.width(2.dp))
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                    contentDescription = "Open chapters",
-                                                    tint = Color.White.copy(alpha = 0.85f),
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (overlayChapters.isEmpty()) {
-                                            Text(
-                                                text = formatTime(activePosMs),
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                                fontWeight = FontWeight.Medium,
-                                                color = Color.White,
-                                            )
-
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                        }
-
-                                        val clampedValue = current.coerceIn(0f, duration)
-                                        val scrubberState = remember(duration) {
-                                            androidx.compose.material3.SliderState(
-                                                value = clampedValue,
-                                                trackRange = 0f..duration,
-                                            )
-                                        }
-                                        if (scrubPositionMs == null) {
-                                            scrubberState.value = clampedValue
-                                        }
-
-                                        Slider(
-                                            state = scrubberState,
-                                            onValueChange = {
-                                                scrubberState.value = it
-                                                scrubPositionMs = it.toLong()
-                                                lastUserInteractionTime = System.currentTimeMillis()
-                                            },
-                                            onValueChangeFinished = {
-                                                scrubPositionMs?.let {
-                                                    viewModel.seekTo(it)
-                                                    scrubPositionMs = null
-                                                    lastUserInteractionTime = System.currentTimeMillis()
-                                                }
-                                            },
-                                            thumb = {
-                                                Spacer(modifier = Modifier.size(10.dp))
-                                            },
-                                            track = { sliderState ->
-                                                Canvas(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(10.dp),
-                                                ) {
-                                                    val trackHeight = size.height
-                                                    val trackCornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                                                    val fraction = sliderState.coercedValueAsFraction.coerceIn(0f, 1f)
-
-                                                    // Inactive background track
-                                                    drawRoundRect(
-                                                        color = Color.White.copy(alpha = 0.35f),
-                                                        size = size,
-                                                        cornerRadius = trackCornerRadius,
-                                                    )
-
-                                                    // Geometry for centered dot and concentric blue head
-                                                    val dotRadius = 3.dp.toPx()
-                                                    val minX = trackHeight / 2f
-                                                    val maxX = (size.width - (trackHeight / 2f)).coerceAtLeast(minX)
-                                                    val dotX = minX + (maxX - minX) * fraction
-                                                    val centerY = size.height / 2f
-
-                                                    // Active played track
-                                                    val activeWidth = (dotX + trackHeight / 2f).coerceIn(0f, size.width)
-                                                    if (activeWidth > 0f) {
-                                                        drawRoundRect(
-                                                            color = Color(0xFF2979FF),
-                                                            size = Size(activeWidth, trackHeight),
-                                                            cornerRadius = trackCornerRadius,
-                                                        )
-                                                    }
-
-                                                    // YouTube-style chapter markers along the progress track
-                                                    if (overlayChapters.isNotEmpty() && duration > 1f) {
-                                                        val tickWidth = 2.dp.toPx()
-                                                        overlayChapters.forEach { chap ->
-                                                            if (chap.startSeconds > 0L) {
-                                                                val chapFrac = ((chap.startSeconds * 1000f) / duration).coerceIn(0f, 1f)
-                                                                val chapX = minX + (maxX - minX) * chapFrac
-                                                                drawRect(
-                                                                    color = Color.Black.copy(alpha = 0.75f),
-                                                                    topLeft = Offset(chapX - tickWidth / 2f, 0f),
-                                                                    size = Size(tickWidth, trackHeight),
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                    // White circular dot centered vertically and inside the blue bar
-                                                    drawCircle(
-                                                        color = Color.White,
-                                                        radius = dotRadius,
-                                                        center = Offset(dotX, centerY),
-                                                    )
-                                                }
-                                            },
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = Color.Transparent,
-                                                activeTrackColor = Color(0xFF2979FF),
-                                                inactiveTrackColor = Color.White.copy(alpha = 0.35f),
-                                            ),
-                                            modifier = Modifier.weight(1f),
-                                        )
-
-                                        if (overlayChapters.isEmpty()) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-
-                                            Text(
-                                                text = formatTime(state.durationMs),
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                                fontWeight = FontWeight.Medium,
-                                                color = Color.White,
-                                            )
-                                        }
-                                    }
+                                    PlayerScrubber(
+                                        currentPositionMs = state.currentPositionMs,
+                                        durationMs = state.durationMs,
+                                        scrubPositionMs = scrubPositionMs,
+                                        chapters = overlayChapters,
+                                        onScrubChange = { posMs ->
+                                            scrubPositionMs = posMs
+                                            lastUserInteractionTime = System.currentTimeMillis()
+                                        },
+                                        onScrubFinished = { posMs ->
+                                            viewModel.seekTo(posMs)
+                                            scrubPositionMs = null
+                                            lastUserInteractionTime = System.currentTimeMillis()
+                                        },
+                                        onOpenChapters = {
+                                            showChaptersSheet = true
+                                            lastUserInteractionTime = System.currentTimeMillis()
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -2110,7 +1978,7 @@ fun PlayerScreen(
         }
     }
 
-    // ── Bedtime restriction dialog ───────────────────────────────────────────
+    // â”€â”€ Bedtime restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.isBedtimeRestricted) {
         AlertDialog(
             onDismissRequest = { /* Modal: require action */ },
@@ -2125,7 +1993,7 @@ fun PlayerScreen(
             title = { Text("Bedtime Schedule Active") },
             text = {
                 Text(
-                    "It's bedtime! 🌙 Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
+                    "It's bedtime! ðŸŒ™ Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2145,7 +2013,7 @@ fun PlayerScreen(
         )
     }
 
-    // ── Daily Screen Time restriction dialog ───────────────────────────────────
+    // â”€â”€ Daily Screen Time restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.isScreenTimeRestricted) {
         AlertDialog(
             onDismissRequest = { /* Modal: require action */ },
@@ -2160,7 +2028,7 @@ fun PlayerScreen(
             title = { Text("Daily Limit Reached") },
             text = {
                 Text(
-                    "You've reached your daily screen time limit! ⏳ Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
+                    "You've reached your daily screen time limit! â³ Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2180,7 +2048,7 @@ fun PlayerScreen(
         )
     }
 
-    // ── Parental Unlock Dialog ───────────────────────────────────────────────
+    // â”€â”€ Parental Unlock Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.showUnlockDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissParentalUnlockDialog() },
@@ -2223,12 +2091,11 @@ fun PlayerScreen(
         )
     }
 
-    // ── Queue Management Bottom Sheet ─────────────────────────────────────────
+    // â”€â”€ Queue Management Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showQueueSheet) {
-        QueueBottomSheet(
+        PlayerQueueBottomSheet(
             queue = queue,
             currentQueueIndex = currentQueueIndex,
-            currentPlayback = state.playbackInfo,
             isPlaying = state.isPlaying,
             sleepTimer = sleepTimer,
             onPlayIndex = { index ->
@@ -2237,16 +2104,16 @@ fun PlayerScreen(
             onRemoveIndex = { index ->
                 viewModel.removeQueueItem(index)
             },
-            onClearQueue = {
-                viewModel.clearQueue()
-            },
             onShuffleQueue = {
                 viewModel.shuffleQueue()
+            },
+            onClearQueue = {
+                viewModel.clearQueue()
             },
             onOpenSleepTimer = {
                 showSleepTimerDialog = true
             },
-            onOpenSavePlaylist = {
+            onSaveAsPlaylist = {
                 showSavePlaylistDialog = true
             },
             onDismiss = {
@@ -2255,7 +2122,7 @@ fun PlayerScreen(
         )
     }
 
-    // ── Sleep Timer Dialog ────────────────────────────────────────────────────
+    // â”€â”€ Sleep Timer Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSleepTimerDialog) {
         SleepTimerDialog(
             sleepTimer = sleepTimer,
@@ -2277,7 +2144,7 @@ fun PlayerScreen(
         )
     }
 
-    // ── Save Queue as Playlist Dialog ─────────────────────────────────────────
+    // â”€â”€ Save Queue as Playlist Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSavePlaylistDialog) {
         SaveQueueToPlaylistDialog(
             currentVideo = state.playbackInfo,
@@ -2308,9 +2175,9 @@ fun PlayerScreen(
         )
     }
 
-    // ── Playback Speed & Skip Silence Sheet ───────────────────────────────────
+    // â”€â”€ Playback Speed & Skip Silence Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSpeedSheet) {
-        PlaybackSettingsBottomSheet(
+        PlaybackSpeedDialSheet(
             playbackSpeed = state.playbackSpeed,
             skipSilenceEnabled = state.skipSilenceEnabled,
             onSpeedChange = { speed ->
@@ -2327,10 +2194,10 @@ fun PlayerScreen(
         )
     }
 
-    // ── Video Chapters Section Sheet (YouTube-style section cards) ────────────
+    // â”€â”€ Video Chapters Section Sheet (YouTube-style section cards) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showChaptersSheet) {
         val chaptersList = state.playbackInfo?.chapters.orEmpty()
-        ChaptersBottomSheet(
+        PlayerChaptersSheet(
             chapters = chaptersList,
             currentPositionMs = state.currentPositionMs,
             durationMs = state.durationMs,
@@ -2358,1028 +2225,6 @@ private fun formatSpeedLabel(speed: Float): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlaybackSettingsBottomSheet(
-    playbackSpeed: Float,
-    skipSilenceEnabled: Boolean,
-    onSpeedChange: (Float) -> Unit,
-    onSkipSilenceChange: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val speedPresets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = null,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = null,
-                    tint = Color(0xFF2979FF),
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Playback settings",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Skip silence toggle
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSkipSilenceChange(!skipSilenceEnabled) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.GraphicEq,
-                        contentDescription = null,
-                        tint = if (skipSilenceEnabled) Color(0xFF2979FF) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Skip silence",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Automatically skip silent gaps in audio",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = skipSilenceEnabled,
-                        onCheckedChange = onSkipSilenceChange,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Playback speed header + fine tune
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Playback speed",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.01f) {
-                    TextButton(onClick = { onSpeedChange(1.0f) }) {
-                        Text("Reset", color = Color(0xFF2979FF))
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Fine-tune +/- step row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                IconButton(
-                    onClick = { onSpeedChange((playbackSpeed - 0.05f).coerceAtLeast(0.25f)) },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Remove,
-                        contentDescription = "Decrease speed",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                Text(
-                    text = formatSpeedLabel(playbackSpeed),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF2979FF),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(96.dp),
-                )
-
-                IconButton(
-                    onClick = { onSpeedChange((playbackSpeed + 0.05f).coerceAtMost(3.0f)) },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Increase speed",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Preset speed chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                speedPresets.forEach { preset ->
-                    val isSelected = kotlin.math.abs(playbackSpeed - preset) < 0.01f
-                    Surface(
-                        onClick = { onSpeedChange(preset) },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isSelected) Color(0xFF2979FF) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = if (isSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = formatSpeedLabel(preset),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                            ),
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.padding(vertical = 10.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChaptersBottomSheet(
-    chapters: List<ChapterInfo>,
-    currentPositionMs: Long,
-    durationMs: Long,
-    thumbnailUrl: String?,
-    onSelectChapter: (ChapterInfo) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val activeChapterIndex = remember(chapters, currentPositionMs) {
-        val idx = chapters.indexOfLast { (it.startSeconds * 1000L) <= currentPositionMs }
-        if (idx >= 0) idx else 0
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = null,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(top = 16.dp, bottom = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Chapters",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${chapters.size}",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = Color.White.copy(alpha = 0.08f),
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                itemsIndexed(chapters) { index, chapter ->
-                    val isCurrent = index == activeChapterIndex
-                    val nextStartSec = chapters.getOrNull(index + 1)?.startSeconds
-                    val endMs = if (nextStartSec != null) nextStartSec * 1000L else durationMs
-                    val chapterDurationSec = ((endMs - chapter.startSeconds * 1000L) / 1000L).coerceAtLeast(0L)
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isCurrent) {
-                            Color(0xFF2979FF).copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isCurrent) {
-                                Color(0xFF2979FF).copy(alpha = 0.7f)
-                            } else {
-                                Color.White.copy(alpha = 0.08f)
-                            },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectChapter(chapter) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // Chapter section preview card thumbnail + timestamp pill
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 108.dp, height = 60.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!thumbnailUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = thumbnailUrl,
-                                        contentDescription = chapter.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.82f),
-                                    shape = RoundedCornerShape(4.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(4.dp),
-                                ) {
-                                    Text(
-                                        text = formatTime(chapter.startSeconds * 1000L),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = chapter.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isCurrent) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isCurrent) {
-                                        Text(
-                                            text = "Playing",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF2979FF),
-                                        )
-                                        if (chapterDurationSec > 0L) {
-                                            Text(
-                                                text = "  •  ",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                    if (chapterDurationSec > 0L) {
-                                        Text(
-                                            text = formatTime(chapterDurationSec * 1000L),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueueSection(
-    queue: List<PlayQueueItem>,
-    currentQueueIndex: Int,
-    currentPlayback: ResolvedPlaybackInfo?,
-    isPlaying: Boolean,
-    sleepTimer: SleepTimerInfo,
-    onPlayItem: (Int) -> Unit,
-    onRemoveItem: (Int) -> Unit,
-    onClearQueue: () -> Unit,
-    onShuffleQueue: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onOpenSavePlaylist: () -> Unit,
-    onOpenFullQueue: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val upcomingCount = if (currentQueueIndex in queue.indices) {
-        (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
-    } else {
-        queue.size
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            .padding(14.dp),
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Default.QueueMusic,
-                contentDescription = null,
-                tint = Brand500,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Queue",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Surface(
-                shape = CircleShape,
-                color = Brand500.copy(alpha = 0.2f),
-            ) {
-                Text(
-                    text = if (currentQueueIndex in queue.indices) "${currentQueueIndex + 1}/${queue.size}" else "${queue.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Brand500,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            if (queue.size > 1) {
-                TextButton(onClick = onClearQueue) {
-                    Text(
-                        text = "Clear",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                    )
-                }
-            }
-        }
-
-        // Quick action row: Shuffle, Save as Playlist, Sleep Timer
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Shuffle
-            val canShuffle = upcomingCount >= 2
-            Surface(
-                onClick = onShuffleQueue,
-                enabled = canShuffle,
-                shape = RoundedCornerShape(16.dp),
-                color = if (canShuffle) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.04f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shuffle,
-                        contentDescription = "Shuffle",
-                        modifier = Modifier.size(14.dp),
-                        tint = if (canShuffle) Color.White else Color.White.copy(alpha = 0.35f),
-                    )
-                    Text(
-                        text = "Shuffle",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (canShuffle) Color.White else Color.White.copy(alpha = 0.35f),
-                    )
-                }
-            }
-
-            // Save as Playlist
-            val canSavePlaylist = currentPlayback != null || queue.isNotEmpty()
-            Surface(
-                onClick = onOpenSavePlaylist,
-                enabled = canSavePlaylist,
-                shape = RoundedCornerShape(16.dp),
-                color = if (canSavePlaylist) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.04f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlaylistAdd,
-                        contentDescription = "Save Playlist",
-                        modifier = Modifier.size(14.dp),
-                        tint = if (canSavePlaylist) Color.White else Color.White.copy(alpha = 0.35f),
-                    )
-                    Text(
-                        text = "Save",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = if (canSavePlaylist) Color.White else Color.White.copy(alpha = 0.35f),
-                    )
-                }
-            }
-
-            // Sleep Timer
-            val isTimerActive = sleepTimer.isActive
-            Surface(
-                onClick = onOpenSleepTimer,
-                shape = RoundedCornerShape(16.dp),
-                color = if (isTimerActive) Brand500.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Bedtime,
-                        contentDescription = "Sleep Timer",
-                        modifier = Modifier.size(14.dp),
-                        tint = if (isTimerActive) Brand500 else Color.White,
-                    )
-                    Text(
-                        text = if (isTimerActive) {
-                            if (sleepTimer.isEndOfVideo) "End of video"
-                            else formatSleepTime(sleepTimer.remainingSeconds)
-                        } else "Timer",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isTimerActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isTimerActive) Brand500 else Color.White,
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        val previewStart = if (queue.size <= 4 || currentQueueIndex <= 1) {
-            0
-        } else {
-            (currentQueueIndex - 1).coerceAtMost(queue.size - 4)
-        }
-        val previewItems = queue.subList(previewStart, (previewStart + 4).coerceAtMost(queue.size))
-        previewItems.forEachIndexed { localIndex, item ->
-            val actualIndex = previewStart + localIndex
-            val isCurrent = actualIndex == currentQueueIndex
-            val isPlayed = currentQueueIndex >= 0 && actualIndex < currentQueueIndex
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isCurrent) Brand500.copy(alpha = 0.14f) else Color.Transparent)
-                    .clickable { onPlayItem(actualIndex) }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isCurrent) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
-                        contentDescription = "Playing",
-                        tint = Brand500,
-                        modifier = Modifier
-                            .width(22.dp)
-                            .size(16.dp),
-                    )
-                } else {
-                    Text(
-                        text = "${actualIndex + 1}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isPlayed) 0.55f else 1f),
-                        modifier = Modifier.width(22.dp),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(72.dp)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!item.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = item.thumbnailUrl,
-                            contentDescription = item.title,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    if (item.durationSeconds > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(3.dp),
-                            color = Color.Black.copy(alpha = 0.75f),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(2.dp),
-                        ) {
-                            Text(
-                                text = formatTime(item.durationSeconds * 1000L),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.title.ifBlank { "Video" },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                        color = when {
-                            isCurrent -> Brand500
-                            isPlayed -> Color.White.copy(alpha = 0.65f)
-                            else -> Color.White
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = item.channelName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (!isCurrent) {
-                    IconButton(
-                        onClick = { onRemoveItem(actualIndex) },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove from queue",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(32.dp))
-                }
-            }
-        }
-
-        if (queue.size > 4) {
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(
-                onClick = onOpenFullQueue,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            ) {
-                Text(
-                    text = "View all ${queue.size} videos in queue",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Brand500,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueBottomSheet(
-    queue: List<PlayQueueItem>,
-    currentQueueIndex: Int,
-    currentPlayback: ResolvedPlaybackInfo?,
-    isPlaying: Boolean,
-    sleepTimer: SleepTimerInfo,
-    onPlayIndex: (Int) -> Unit,
-    onRemoveIndex: (Int) -> Unit,
-    onClearQueue: () -> Unit,
-    onShuffleQueue: () -> Unit,
-    onOpenSleepTimer: () -> Unit,
-    onOpenSavePlaylist: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val upcomingCount = if (currentQueueIndex in queue.indices) {
-        (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
-    } else {
-        queue.size
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = null,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(top = 16.dp, bottom = 8.dp),
-        ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.QueueMusic,
-                    contentDescription = null,
-                    tint = Brand500,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Play Queue",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (queue.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (currentQueueIndex in queue.indices) "(${currentQueueIndex + 1}/${queue.size})" else "(${queue.size})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                if (queue.size > 1) {
-                    TextButton(onClick = onClearQueue) {
-                        Text(
-                            text = "Clear Queue",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-
-            // Quick Queue Action Controls: Shuffle, Save as Playlist, Sleep Timer
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 1. Shuffle Button
-                val canShuffle = upcomingCount >= 2
-                Surface(
-                    onClick = onShuffleQueue,
-                    enabled = canShuffle,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (canShuffle) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (canShuffle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                        )
-                        Text(
-                            text = "Shuffle",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = if (canShuffle) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                        )
-                    }
-                }
-
-                // 2. Save as Playlist Button
-                val canSavePlaylist = currentPlayback != null || queue.isNotEmpty()
-                Surface(
-                    onClick = onOpenSavePlaylist,
-                    enabled = canSavePlaylist,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (canSavePlaylist) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlaylistAdd,
-                            contentDescription = "Save as Playlist",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (canSavePlaylist) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                        )
-                        Text(
-                            text = "Save as Playlist",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = if (canSavePlaylist) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                        )
-                    }
-                }
-
-                // 3. Sleep Timer Button / Chip
-                val isTimerActive = sleepTimer.isActive
-                Surface(
-                    onClick = onOpenSleepTimer,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isTimerActive) Brand500.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bedtime,
-                            contentDescription = "Sleep Timer",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (isTimerActive) Brand500 else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = if (isTimerActive) {
-                                if (sleepTimer.isEndOfVideo) "End of video"
-                                else formatSleepTime(sleepTimer.remainingSeconds)
-                            } else "Timer",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isTimerActive) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isTimerActive) Brand500 else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-            )
-
-            // Unified Queue List (includes played, currently playing, and upcoming videos)
-            if (queue.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QueueMusic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(48.dp),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Queue is empty",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Tap the three dots (⋮) or long-press any video to 'Play Next' or 'Enqueue'.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState(
-                    initialFirstVisibleItemIndex = currentQueueIndex.coerceIn(0, queue.lastIndex),
-                )
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .padding(horizontal = 12.dp),
-                ) {
-                    itemsIndexed(queue) { index, item ->
-                        val isCurrent = index == currentQueueIndex
-                        val isPlayed = currentQueueIndex >= 0 && index < currentQueueIndex
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isCurrent) Brand500.copy(alpha = 0.12f) else Color.Transparent)
-                                .clickable {
-                                    onPlayIndex(index)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Audiotrack else Icons.Default.Pause,
-                                    contentDescription = "Now playing",
-                                    tint = Brand500,
-                                    modifier = Modifier
-                                        .width(28.dp)
-                                        .size(18.dp),
-                                )
-                            } else {
-                                Text(
-                                    text = "${index + 1}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isPlayed) 0.55f else 1f),
-                                    modifier = Modifier.width(28.dp),
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .width(80.dp)
-                                    .height(46.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!item.thumbnailUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = item.thumbnailUrl,
-                                        contentDescription = item.title,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                }
-                                if (item.durationSeconds > 0) {
-                                    Surface(
-                                        shape = RoundedCornerShape(3.dp),
-                                        color = Color.Black.copy(alpha = 0.75f),
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(2.dp),
-                                    ) {
-                                        Text(
-                                            text = formatTime(item.durationSeconds * 1000L),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 9.sp,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title.ifBlank { "Video" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = when {
-                                        isCurrent -> Brand500
-                                        isPlayed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = if (isCurrent) "Playing • ${item.channelName}" else item.channelName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            if (!isCurrent) {
-                                IconButton(
-                                    onClick = { onRemoveIndex(index) },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Remove from queue",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            } else {
-                                Spacer(modifier = Modifier.width(36.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun SleepTimerDialog(
     sleepTimer: SleepTimerInfo,
@@ -3388,13 +2233,17 @@ private fun SleepTimerDialog(
     onCancelTimer: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.surface1,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
         icon = {
             Icon(
                 imageVector = Icons.Default.Bedtime,
                 contentDescription = null,
-                tint = Brand500,
+                tint = colors.accent,
                 modifier = Modifier.size(28.dp),
             )
         },
@@ -3413,7 +2262,7 @@ private fun SleepTimerDialog(
                 if (sleepTimer.isActive) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = Brand500.copy(alpha = 0.12f),
+                        color = colors.surface3,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -3425,11 +2274,11 @@ private fun SleepTimerDialog(
                                 else "Active: ${formatSleepTime(sleepTimer.remainingSeconds)} remaining",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Brand500,
+                                color = colors.accent,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = onCancelTimer) {
-                                Text("Turn Off", color = MaterialTheme.colorScheme.error)
+                                Text("Turn Off", color = colors.destructive)
                             }
                         }
                     }
@@ -3456,13 +2305,14 @@ private fun SleepTimerDialog(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
+                            color = colors.textPrimary,
                             modifier = Modifier.weight(1f),
                         )
                         if (sleepTimer.isActive && !sleepTimer.isEndOfVideo && (sleepTimer.remainingSeconds + 59) / 60 == mins.toLong()) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Brand500,
+                                tint = colors.accent,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -3481,13 +2331,14 @@ private fun SleepTimerDialog(
                         text = "End of this video",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
+                        color = colors.textPrimary,
                         modifier = Modifier.weight(1f),
                     )
                     if (sleepTimer.isActive && sleepTimer.isEndOfVideo) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            tint = Brand500,
+                            tint = colors.accent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -3513,6 +2364,7 @@ private fun SaveQueueToPlaylistDialog(
     onSaveExisting: (playlistId: String, playlistName: String, includeCurrent: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     var newPlaylistName by rememberSaveable { mutableStateOf("") }
     var includeCurrentVideo by rememberSaveable { mutableStateOf(currentVideo != null) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -3526,11 +2378,14 @@ private fun SaveQueueToPlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.surface1,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
         icon = {
             Icon(
                 imageVector = Icons.Default.PlaylistAdd,
                 contentDescription = null,
-                tint = Brand500,
+                tint = colors.accent,
                 modifier = Modifier.size(28.dp),
             )
         },
@@ -3549,7 +2404,7 @@ private fun SaveQueueToPlaylistDialog(
                 Text(
                     text = "$totalVideos video${if (totalVideos == 1) "" else "s"} will be saved",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                 )
 
                 if (currentVideo != null && hasOtherItems) {
@@ -3563,14 +2418,14 @@ private fun SaveQueueToPlaylistDialog(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = if (includeCurrentVideo) Brand500 else MaterialTheme.colorScheme.outlineVariant,
+                            color = if (includeCurrentVideo) colors.accent else colors.hairlineStrong,
                             modifier = Modifier.size(18.dp),
                         ) {
                             if (includeCurrentVideo) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = colors.onAccent,
                                     modifier = Modifier.padding(2.dp),
                                 )
                             }
@@ -3579,6 +2434,7 @@ private fun SaveQueueToPlaylistDialog(
                         Text(
                             text = "Include currently playing video",
                             style = MaterialTheme.typography.bodySmall,
+                            color = colors.textPrimary,
                         )
                     }
                 }
@@ -3591,14 +2447,14 @@ private fun SaveQueueToPlaylistDialog(
                         Surface(
                             onClick = { selectedTab = 0 },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (selectedTab == 0) Brand500.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (selectedTab == 0) colors.surface3 else colors.surface2,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
                                 text = "New Playlist",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == 0) Brand500 else MaterialTheme.colorScheme.onSurface,
+                                color = if (selectedTab == 0) colors.accent else colors.textSecondary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(vertical = 8.dp),
                             )
@@ -3606,14 +2462,14 @@ private fun SaveQueueToPlaylistDialog(
                         Surface(
                             onClick = { selectedTab = 1 },
                             shape = RoundedCornerShape(8.dp),
-                            color = if (selectedTab == 1) Brand500.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (selectedTab == 1) colors.surface3 else colors.surface2,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
                                 text = "Existing (${existingPlaylists.size})",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == 1) Brand500 else MaterialTheme.colorScheme.onSurface,
+                                color = if (selectedTab == 1) colors.accent else colors.textSecondary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(vertical = 8.dp),
                             )
@@ -3653,19 +2509,20 @@ private fun SaveQueueToPlaylistDialog(
                                         text = playlist.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = "${playlist.videoCount} videos",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.textSecondary,
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.Default.PlaylistAdd,
                                     contentDescription = null,
-                                    tint = Brand500,
+                                    tint = colors.accent,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -3875,6 +2732,7 @@ private fun formatDescriptionToAnnotatedString(
     content: String,
     type: DescriptionType,
     uriHandler: UriHandler,
+    linkColor: Color,
     onSeekTo: (Long) -> Unit,
 ): AnnotatedString {
     val baseHtml = when (type) {
@@ -3890,7 +2748,7 @@ private fun formatDescriptionToAnnotatedString(
             htmlString = finalHtml,
             linkStyles = TextLinkStyles(
                 style = SpanStyle(
-                    color = Color(0xFF2979FF),
+                    color = linkColor,
                     textDecoration = TextDecoration.Underline,
                 ),
             ),
