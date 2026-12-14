@@ -437,7 +437,7 @@ fun AppNavigation(
             if (hasVideo) {
                 PlayerScreen(
                     viewModel = playerViewModel,
-                    bottomBarOffset = if (isBottomBarVisible) 88.dp else 0.dp,
+                    bottomBarOffset = if (isBottomBarVisible) 78.dp else 0.dp,
                     onNavigateBack = { playerViewModel.collapsePlayer() },
                     onChannelClick = { channelId, channelName ->
                         playerViewModel.collapsePlayer()

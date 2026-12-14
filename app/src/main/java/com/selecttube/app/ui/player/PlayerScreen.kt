@@ -178,8 +178,6 @@ import com.selecttube.app.playback.PlaybackState
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.playback.SleepTimerInfo
 import com.selecttube.app.ui.theme.SelectTubeTheme
-import com.selecttube.app.ui.theme.liquidGlass
-import com.selecttube.app.ui.theme.matteGlass
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -586,11 +584,17 @@ fun PlayerScreen(
                         if (isFloatingCapsule) {
                             Modifier
                                 .shadow(
-                                    elevation = (14f * metrics.glassChromeAlpha).dp,
+                                    elevation = (8f * metrics.glassChromeAlpha).dp,
                                     shape = capsuleShape,
                                     clip = false,
                                 )
-                                .matteGlass(shape = capsuleShape, elevated = true)
+                                .clip(capsuleShape)
+                                .background(Color(0xEB161618))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color(0x1AFFFFFF).copy(alpha = metrics.glassChromeAlpha),
+                                    shape = capsuleShape,
+                                )
                         } else {
                             Modifier
                                 .clip(capsuleShape)
@@ -1019,7 +1023,7 @@ fun PlayerScreen(
 
                             PlayerActionBarButton(
                                 icon = Icons.Default.QueueMusic,
-                                label = if (queue.isNotEmpty()) "Queue (${queue.size})" else "Queue",
+                                label = if (queue.isNotEmpty()) "Queue · ${queue.size}" else "Queue",
                                 active = queue.isNotEmpty(),
                                 onClick = {
                                     showQueueSheet = true
@@ -1502,72 +1506,50 @@ fun PlayerScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (inFullscreenMode) {
-                                            IconButton(
-                                                onClick = {
-                                                    isFullscreen = false
-                                                    enteredViaAutoRotate = false
-                                                    hasSeenLandscapeOrientation = false
-                                                    isManuallyLockedToPortrait = true
-                                                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                                    lastUserInteractionTime = System.currentTimeMillis()
-                                                },
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.5f)),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                                    contentDescription = "Exit fullscreen",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                    if (inFullscreenMode) {
+                                        IconButton(
+                                            onClick = {
+                                                isFullscreen = false
+                                                enteredViaAutoRotate = false
+                                                hasSeenLandscapeOrientation = false
+                                                isManuallyLockedToPortrait = true
+                                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                                lastUserInteractionTime = System.currentTimeMillis()
+                                            },
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.5f)),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Exit fullscreen",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
+                                    } else {
+                                        Spacer(modifier = Modifier)
+                                    }
 
-                                        // Subtitles dropdown button (CC) placed on top left most
+                                    PlayerTopOverlayControlGroup {
+                                        // Subtitles dropdown button (CC)
                                         val availableSubtitles = state.playbackInfo?.availableSubtitles.orEmpty()
                                         if (availableSubtitles.isNotEmpty()) {
                                             Box {
                                                 val subActive = state.selectedSubtitle != null
-                                                val subPillShape = RoundedCornerShape(8.dp)
-                                                Surface(
+                                                PlayerTopOverlayIconPill(
+                                                    icon = if (subActive) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                                                    contentDescription = "Subtitles",
+                                                    label = state.selectedSubtitle,
+                                                    tint = if (subActive) colors.onAccent else Color(0xFFF2F0EB),
+                                                    containerColor = if (subActive) colors.accent else Color(0x8C000000),
                                                     onClick = {
                                                         isSubtitleMenuOpen = true
                                                         controlsVisible = true
                                                         lastUserInteractionTime = System.currentTimeMillis()
                                                     },
-                                                    shape = subPillShape,
-                                                    color = if (subActive) colors.accent else Color.Transparent,
-                                                    modifier = if (!subActive) Modifier.liquidGlass(shape = subPillShape) else Modifier,
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = if (subActive) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
-                                                            contentDescription = "Subtitles",
-                                                            tint = if (subActive) colors.onAccent else Color.White,
-                                                            modifier = Modifier.size(16.dp),
-                                                        )
-                                                        if (subActive) {
-                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                            Text(
-                                                                text = state.selectedSubtitle.orEmpty(),
-                                                                color = colors.onAccent,
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                fontWeight = FontWeight.Bold,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.widthIn(max = 70.dp),
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                                )
 
                                                 DropdownMenu(
                                                     expanded = isSubtitleMenuOpen,
@@ -1609,81 +1591,37 @@ fun PlayerScreen(
                                                     }
                                                 }
                                             }
-
-                                            Spacer(modifier = Modifier.width(6.dp))
                                         }
 
                                         // Speed & Skip Silence button
                                         val isSpeedOrSkipActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
-                                        val speedPillShape = RoundedCornerShape(8.dp)
-                                        Surface(
+                                        PlayerTopOverlayIconPill(
+                                            icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
+                                            contentDescription = "Playback speed & skip silence",
+                                            label = formatSpeedLabel(state.playbackSpeed),
+                                            tint = if (isSpeedOrSkipActive) colors.onAccent else Color(0xFFF2F0EB),
+                                            containerColor = if (isSpeedOrSkipActive) colors.accent else Color(0x8C000000),
                                             onClick = {
                                                 showSpeedSheet = true
                                                 controlsVisible = true
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
-                                            shape = speedPillShape,
-                                            color = if (isSpeedOrSkipActive) colors.accent else Color.Transparent,
-                                            modifier = if (!isSpeedOrSkipActive) Modifier.liquidGlass(shape = speedPillShape) else Modifier,
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
-                                                    contentDescription = "Playback speed & skip silence",
-                                                    tint = if (isSpeedOrSkipActive) colors.onAccent else Color.White,
-                                                    modifier = Modifier.size(14.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = formatSpeedLabel(state.playbackSpeed),
-                                                    color = if (isSpeedOrSkipActive) colors.onAccent else Color.White,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        )
 
                                         // Audio track selection with dropdown
                                         val availableTracks = state.playbackInfo?.availableAudioTracks.orEmpty()
                                         if (availableTracks.isNotEmpty()) {
                                             Box {
-                                                Surface(
+                                                PlayerTopOverlayIconPill(
+                                                    icon = Icons.Filled.Audiotrack,
+                                                    contentDescription = "Audio language",
+                                                    label = state.audioTrack ?: availableTracks.firstOrNull() ?: "Audio",
                                                     onClick = {
                                                         isAudioMenuOpen = true
                                                         controlsVisible = true
                                                         lastUserInteractionTime = System.currentTimeMillis()
                                                     },
-                                                    shape = RoundedCornerShape(4.dp),
-                                                    color = Color.Black.copy(alpha = 0.55f),
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Audiotrack,
-                                                            contentDescription = "Audio language",
-                                                            tint = Color.White,
-                                                            modifier = Modifier.size(14.dp),
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = state.audioTrack ?: availableTracks.firstOrNull() ?: "Audio",
-                                                            color = Color.White,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.widthIn(max = 110.dp),
-                                                        )
-                                                    }
-                                                }
+                                                )
 
                                                 DropdownMenu(
                                                     expanded = isAudioMenuOpen,
@@ -1710,27 +1648,25 @@ fun PlayerScreen(
                                                     }
                                                 }
                                             }
-
-                                            Spacer(modifier = Modifier.width(8.dp))
                                         }
 
                                         // Quality button with dropdown
                                         Box {
-                                            Surface(
+                                            PlayerTopOverlayPill(
                                                 onClick = {
                                                     isQualityMenuOpen = true
                                                     controlsVisible = true
                                                     lastUserInteractionTime = System.currentTimeMillis()
                                                 },
-                                                shape = RoundedCornerShape(4.dp),
-                                                color = Color.Black.copy(alpha = 0.55f),
                                             ) {
                                                 Text(
                                                     text = state.videoQuality ?: "720p",
-                                                    color = Color.White,
+                                                    color = Color(0xFFF2F0EB),
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                 )
                                             }
 
@@ -1763,14 +1699,12 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.width(6.dp))
-
-                                        IconButton(
+                                        // Queue badge pill
+                                        PlayerTopOverlayPill(
                                             onClick = {
                                                 showQueueSheet = true
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
-                                            modifier = Modifier.size(36.dp),
                                         ) {
                                             BadgedBox(
                                                 badge = {
@@ -1787,15 +1721,16 @@ fun PlayerScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.QueueMusic,
                                                     contentDescription = "Queue",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(22.dp),
+                                                    tint = Color(0xFFF2F0EB),
+                                                    modifier = Modifier.size(16.dp),
                                                 )
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.width(4.dp))
-
-                                        IconButton(
+                                        // Fullscreen toggle pill
+                                        PlayerTopOverlayIconPill(
+                                            icon = if (inFullscreenMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                            contentDescription = if (inFullscreenMode) "Exit fullscreen" else "Fullscreen",
                                             onClick = {
                                                 if (inFullscreenMode) {
                                                     isFullscreen = false
@@ -1816,14 +1751,7 @@ fun PlayerScreen(
                                                 }
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
-                                            modifier = Modifier.size(36.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (inFullscreenMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                                contentDescription = if (inFullscreenMode) "Exit fullscreen" else "Fullscreen",
-                                                tint = Color.White,
-                                            )
-                                        }
+                                        )
                                     }
                                 }
 
