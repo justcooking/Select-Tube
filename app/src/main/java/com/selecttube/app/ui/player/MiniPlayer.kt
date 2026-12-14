@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.player
 
+import android.view.LayoutInflater
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -55,10 +56,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.selecttube.app.R
 import com.selecttube.app.playback.PlaybackState
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
-import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
@@ -69,8 +70,8 @@ private val MiniPlayerBorderStroke = Color(0x1AFFFFFF)
 
 /**
  * Floating high-contrast dark industrial mini-player capsule.
- * Uses `#EB161618` surface, `1.dp` `#1AFFFFFF` border, and `8.dp` shadow elevation
- * so feed thumbnails and titles underneath never bleed through.
+ * Strict geometry: `66.dp` height, `14.dp` corner radius, `96.dp × 54.dp` (`8.dp` radius,
+ * `6.dp` start/vertical margin) video preview rect, `#EB161618` fill, `1.dp` `#1AFFFFFF` border.
  */
 @Composable
 fun IndustrialMiniPlayerCapsule(
@@ -89,12 +90,13 @@ fun IndustrialMiniPlayerCapsule(
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
-    val capsuleShape = RoundedCornerShape(18.dp)
-    val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
+    val capsuleShape = RoundedCornerShape(PlayerMorphConstants.MiniPlayerCornerRadius)
+    val thumbShape = RoundedCornerShape(PlayerMorphConstants.MiniVideoCornerRadius)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .height(PlayerMorphConstants.MiniPlayerHeight)
             .shadow(elevation = 8.dp, shape = capsuleShape, clip = false)
             .clip(capsuleShape)
             .background(MiniPlayerSurfaceDark)
@@ -103,15 +105,14 @@ fun IndustrialMiniPlayerCapsule(
     ) {
         Row(
             modifier          = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                .fillMaxSize()
+                .padding(start = PlayerMorphConstants.MiniVideoInset, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier         = Modifier
-                    .width(84.dp)
-                    .height(48.dp)
+                    .width(PlayerMorphConstants.MiniVideoWidth)
+                    .height(PlayerMorphConstants.MiniVideoHeight)
                     .clip(thumbShape)
                     .background(Color.Black)
                     .hairlineBorder(shape = thumbShape, color = colors.hairline),
@@ -207,11 +208,12 @@ fun IndustrialMiniPlayerCapsule(
             }
         }
 
-        // Razor-thin 2dp warm-bone progress hairline clipped cleanly inside capsule corners
+        // Razor-thin 2dp warm-bone progress hairline clipped cleanly at the bottom edge
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(2.dp)
+                .align(Alignment.BottomCenter)
                 .background(colors.hairline),
         ) {
             if (progress > 0f) {
@@ -227,7 +229,7 @@ fun IndustrialMiniPlayerCapsule(
 }
 
 /**
- * Floating high-contrast mini-player capsule with matching `12.dp` horizontal margins.
+ * Floating high-contrast mini-player capsule using TextureView-backed Media3 PlayerView.
  */
 @Composable
 fun MiniPlayer(
@@ -261,7 +263,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = PlayerMorphConstants.MiniPlayerHorizontalMargin, vertical = 6.dp),
     ) {
         IndustrialMiniPlayerCapsule(
             title             = info.title,
@@ -282,9 +284,8 @@ fun MiniPlayer(
                 {
                     AndroidView(
                         factory = { ctx ->
-                            PlayerView(ctx).apply {
+                            (LayoutInflater.from(ctx).inflate(R.layout.player_texture_view, null) as PlayerView).apply {
                                 this.player = player
-                                useController = false
                             }
                         },
                         update = { playerView ->

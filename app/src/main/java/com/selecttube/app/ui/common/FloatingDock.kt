@@ -35,14 +35,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.selecttube.app.ui.player.LocalPlayerCollapseProgress
+import com.selecttube.app.ui.player.PlayerMorphConstants
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeRadius
@@ -62,9 +66,9 @@ private val OverlayBorderStroke = Color(0x1AFFFFFF) // 10% white border stroke
 
 /**
  * Slim floating high-contrast dark bottom navigation pill.
- * Respects `navigationBarsPadding()` and uses `12.dp` horizontal margins,
- * `#EB161618` surface, `1.dp` `#1AFFFFFF` stroke, and `8.dp` elevation shadow
- * so scrolling feed thumbnails/titles never bleed through.
+ *
+ * Syncs vertically with the player morph (`p = 0.45f..1f`, translating from `+90.dp` down to `0f`)
+ * purely inside `Modifier.graphicsLayer` for zero-recomposition 60fps motion.
  */
 @Composable
 fun FloatingDock(
@@ -75,11 +79,20 @@ fun FloatingDock(
 ) {
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val collapseProgressState = LocalPlayerCollapseProgress.current
+    val slideOffsetPx = with(density) { PlayerMorphConstants.BottomNavSlideOffset.toPx() }
     val dockShape = RoundedCornerShape(SelectTubeRadius.Dock)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val p = collapseProgressState.floatValue.coerceIn(0f, 1f)
+                val slideFraction = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                translationY = slideOffsetPx * (1f - slideFraction)
+                alpha = slideFraction
+            }
             .background(
                 Brush.verticalGradient(
                     0.0f to Color.Transparent,
