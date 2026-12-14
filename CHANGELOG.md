@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.14
+- Upgraded player-to-mini-player morph to 60fps `TextureView` with synchronized floating dock slide and non-overlapping choreography
+- Unified top video overlay controls (`CC`, `1x`, audio, quality, queue, fullscreen) with consistent monochrome pills
+- Improved docked mini-player contrast and spacing above the floating bottom dock
+
 ## v1.0.13
 - Added Picture-in-Picture (Pop-up Player) support with edge-to-edge PiP mode and `PopupPlayerActionButton`
 - Added velocity-aware `PlayerTransitionPhysics` for smooth, interruptible swipe-to-mini-player gestures
