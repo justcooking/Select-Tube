@@ -24,7 +24,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -632,11 +631,6 @@ fun PlayerScreen(
                                     shape = capsuleShape
                                 }
                                 .background(Color(0xEB161618))
-                                .border(
-                                    width = 1.dp,
-                                    color = Color(0x1AFFFFFF).copy(alpha = metrics.glassChromeAlpha),
-                                    shape = capsuleShape,
-                                )
                         } else {
                             Modifier
                                 .graphicsLayer {
@@ -1258,17 +1252,6 @@ fun PlayerScreen(
                         }
                         .size(metrics.videoWidth, metrics.videoHeight)
                         .clip(videoShape)
-                        .then(
-                            if (metrics.glassChromeAlpha > 0f) {
-                                Modifier.border(
-                                    width = 0.5.dp,
-                                    color = colors.hairlineStrong.copy(alpha = metrics.glassChromeAlpha),
-                                    shape = videoShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
                         .then(dragGestureModifier)
                 }
 
