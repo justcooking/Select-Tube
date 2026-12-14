@@ -15,8 +15,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -135,10 +133,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -180,7 +181,6 @@ import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.liquidGlass
 import com.selecttube.app.ui.theme.matteGlass
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -428,36 +428,14 @@ fun PlayerScreen(
         }
     }
 
-    // Sheet spring spec (critically damped, tuned to 380f stiffness, 0.85f damping for smooth organic tracking)
-    val sheetSpringSpec = remember {
-        spring<Float>(
-            dampingRatio = 0.85f,
-            stiffness = 380f,
-            visibilityThreshold = 0.001f,
-        )
-    }
-
-    // Sheet animation progress: 1f = Expanded (Full Player), 0f = Collapsed (Mini Player)
-    val sheetProgress = remember { Animatable(if (isExpanded) 1f else 0f) }
-
-    // Conflated channel to synchronize drag updates 1:1 with the screen refresh rate (VSYNC)
-    // Eliminates micro-stutters and Handler message queue thrashing
-    val dragChannel = remember { Channel<Float>(Channel.CONFLATED) }
-
-    LaunchedEffect(Unit) {
-        for (targetProgress in dragChannel) {
-            sheetProgress.snapTo(targetProgress)
-        }
-    }
+    val sheetController = rememberPlayerSheetController(initialExpanded = isExpanded)
+    val isInPipMode by rememberIsInPictureInPictureMode()
+    var videoSourceRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
 
     LaunchedEffect(isExpanded) {
-        val target = if (isExpanded) 1f else 0f
-        if (sheetProgress.value != target) {
-            sheetProgress.animateTo(
-                targetValue = target,
-                animationSpec = sheetSpringSpec,
-            )
-        }
+        sheetController.animateTo(
+            if (isExpanded) PlayerSheetAnchor.EXPANDED else PlayerSheetAnchor.COLLAPSED,
+        )
     }
 
     BoxWithConstraints(
@@ -473,13 +451,17 @@ fun PlayerScreen(
         val miniPlayerHeight = 64.dp
         val collapsedOffsetY = (screenHeight - miniPlayerHeight - navBarHeight - bottomBarOffset).coerceAtLeast(0.dp)
         val collapsedOffsetYPx = with(density) { collapsedOffsetY.toPx() }.coerceAtLeast(1f)
-        val flingVelocityPx = with(density) { 600.dp.toPx() }
 
-        val progress = if (inFullscreenMode) 1f else sheetProgress.value.coerceIn(0f, 1f)
+        val effectiveExpandFraction = if (inFullscreenMode || isInPipMode) 1f else sheetController.expandFraction
+        val metrics = computePlayerTransitionMetrics(
+            expandFraction = effectiveExpandFraction,
+            screenWidth = screenWidth,
+        )
+        val progress = metrics.expandFraction
         val currentSheetOffsetY = lerpDp(collapsedOffsetY, 0.dp, progress)
 
         // Drag gesture modifier attached to the video/drag area
-        val dragGestureModifier = Modifier.pointerInput(inFullscreenMode, state.error, state.isBackgroundOnly, isQualityMenuOpen, isAudioMenuOpen, isSubtitleMenuOpen) {
+        val dragGestureModifier = Modifier.pointerInput(inFullscreenMode, isInPipMode, state.error, state.isBackgroundOnly, isQualityMenuOpen, isAudioMenuOpen, isSubtitleMenuOpen) {
             var lastTapTime = 0L
             var lastTapX = 0f
             var pendingSingleTapJob: Job? = null
@@ -487,16 +469,13 @@ fun PlayerScreen(
 
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                // Stop any running animation immediately so user can catch the sheet mid-flight
-                coroutineScope.launch { sheetProgress.stop() }
-
                 val downY = down.position.y
                 val downX = down.position.x
+                var lastY = downY
                 val velocityTracker = VelocityTracker()
                 velocityTracker.addPosition(down.uptimeMillis, down.position)
 
                 var isDragging = false
-                val startProgress = sheetProgress.value
                 val touchSlop = viewConfiguration.touchSlop
 
                 while (true) {
@@ -507,31 +486,21 @@ fun PlayerScreen(
                         if (isDragging) {
                             change.consume()
                             val velocityY = velocityTracker.calculateVelocity().y
-                            val currentP = sheetProgress.value
-
-                            val shouldCollapse = !inFullscreenMode && (
-                                (velocityY > flingVelocityPx && currentP < 0.95f) ||
-                                    (currentP < 0.65f && velocityY >= -flingVelocityPx)
-                            )
-
-                            coroutineScope.launch {
-                                if (shouldCollapse) {
-                                    viewModel.collapsePlayer()
-                                    sheetProgress.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = sheetSpringSpec,
-                                    )
-                                } else {
-                                    viewModel.expandPlayer()
-                                    sheetProgress.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = sheetSpringSpec,
-                                    )
+                            val target = sheetController.settle(velocityY, collapsedOffsetYPx)
+                            if (target == PlayerSheetAnchor.COLLAPSED) {
+                                if (isExpanded) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
+                                viewModel.collapsePlayer()
+                            } else {
+                                if (!isExpanded) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                viewModel.expandPlayer()
                             }
                         } else if (!change.isConsumed && !isQualityMenuOpen && !isAudioMenuOpen && !isSubtitleMenuOpen) {
                             // Tap on video area: only if not consumed by a button and menu not open
-                            val currentP = sheetProgress.value
+                            val currentP = sheetController.expandFraction
                             if (currentP > 0.85f) {
                                 if (state.error == null && !state.isBackgroundOnly) {
                                     val now = System.currentTimeMillis()
@@ -575,57 +544,66 @@ fun PlayerScreen(
                     }
 
                     velocityTracker.addPosition(change.uptimeMillis, change.position)
-                    val deltaY = change.position.y - downY
-                    val deltaX = (change.position.x - downX).absoluteValue
+                    val totalDeltaY = change.position.y - downY
+                    val totalDeltaX = (change.position.x - downX).absoluteValue
 
                     if (!isDragging) {
-                        if (!inFullscreenMode && deltaY.absoluteValue > touchSlop && deltaY.absoluteValue > deltaX) {
+                        if (!inFullscreenMode && !isInPipMode && totalDeltaY.absoluteValue > touchSlop && totalDeltaY.absoluteValue > totalDeltaX) {
                             isDragging = true
                             pendingSingleTapJob?.cancel()
                             pendingSingleTapJob = null
                             lastTapTime = 0L
+                            lastY = change.position.y
                             change.consume()
                         }
                     } else {
                         change.consume()
-                        val progressDelta = deltaY / collapsedOffsetYPx
-                        val newProgress = (startProgress - progressDelta).coerceIn(0f, 1f)
-                        dragChannel.trySend(newProgress)
+                        val incrementalDeltaY = change.position.y - lastY
+                        lastY = change.position.y
+                        sheetController.dragBy(incrementalDeltaY, collapsedOffsetYPx)
                     }
                 }
             }
         }
 
-        val sheetHeight = if (inFullscreenMode) screenHeight else lerpDp(miniPlayerHeight, screenHeight, progress)
-        val capsuleHorizontalPadding = lerpDp(16.dp, 0.dp, progress)
-        val capsuleCornerRadius = lerpDp(18.dp, 0.dp, progress)
-        val capsuleShape = RoundedCornerShape(capsuleCornerRadius)
-        val isCollapsed = !inFullscreenMode && progress < 0.4f
+        val sheetHeight = if (inFullscreenMode || isInPipMode) screenHeight else lerpDp(miniPlayerHeight, screenHeight, progress)
+        val capsuleShape = RoundedCornerShape(metrics.containerCornerRadius)
+        val isFloatingCapsule = !inFullscreenMode && !isInPipMode && metrics.glassChromeAlpha > 0f
 
         // Entire Sliding Sheet Container
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(sheetHeight)
-                .offset { IntOffset(0, with(density) { currentSheetOffsetY.roundToPx() }) }
-                .padding(horizontal = capsuleHorizontalPadding)
-                .then(
-                    if (isCollapsed) {
-                        Modifier
-                            .shadow(elevation = 14.dp, shape = capsuleShape, clip = false)
-                            .matteGlass(shape = capsuleShape, elevated = true)
-                    } else {
-                        Modifier
-                            .clip(capsuleShape)
-                            .background(colors.surface0)
-                    },
-                )
-                .clipToBounds(),
+            modifier = if (isInPipMode) {
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .height(sheetHeight)
+                    .offset { IntOffset(0, with(density) { currentSheetOffsetY.roundToPx() }) }
+                    .padding(horizontal = metrics.horizontalInset)
+                    .then(
+                        if (isFloatingCapsule) {
+                            Modifier
+                                .shadow(
+                                    elevation = (14f * metrics.glassChromeAlpha).dp,
+                                    shape = capsuleShape,
+                                    clip = false,
+                                )
+                                .matteGlass(shape = capsuleShape, elevated = true)
+                        } else {
+                            Modifier
+                                .clip(capsuleShape)
+                                .background(colors.surface0)
+                        },
+                    )
+                    .clipToBounds()
+            },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
 
                 // 1. Top status bar block (fades in when nearing full expansion in portrait)
-                if (!inFullscreenMode && progress > 0.6f) {
+                if (!inFullscreenMode && !isInPipMode && progress > 0.6f) {
                     val statusAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
@@ -638,8 +616,7 @@ fun PlayerScreen(
                 }
 
                 // 2. Mini Player Bottom 2dp Progress Hairline (visible when collapsed / collapsing)
-                if (progress < 0.4f) {
-                    val miniBarAlpha = ((0.4f - progress) / 0.4f).coerceIn(0f, 1f)
+                if (!inFullscreenMode && !isInPipMode && metrics.miniProgressAlpha > 0.01f) {
                     val progressFraction = if (state.durationMs > 0L) {
                         (state.currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
                     } else {
@@ -651,7 +628,7 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .height(2.dp)
                             .align(Alignment.BottomCenter)
-                            .alpha(miniBarAlpha)
+                            .graphicsLayer { alpha = metrics.miniProgressAlpha }
                             .background(colors.hairline),
                     ) {
                         if (progressFraction > 0f) {
@@ -666,15 +643,68 @@ fun PlayerScreen(
                 }
 
                 // 3. Mini Player Controls Row (right of the 84dp preview inside 64dp capsule)
-                if (progress < 0.4f) {
-                    val miniControlsAlpha = ((0.4f - progress) / 0.4f).coerceIn(0f, 1f)
+                if (!inFullscreenMode && !isInPipMode && metrics.miniControlsAlpha > 0.01f) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(miniPlayerHeight)
                             .padding(start = 100.dp, end = 6.dp)
                             .align(Alignment.TopStart)
-                            .alpha(miniControlsAlpha)
+                            .graphicsLayer {
+                                alpha = metrics.miniControlsAlpha
+                                translationX = metrics.miniControlsSlideX.toPx()
+                            }
+                            .pointerInput(inFullscreenMode, isInPipMode) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val downY = down.position.y
+                                    val downX = down.position.x
+                                    var lastY = downY
+                                    val velocityTracker = VelocityTracker()
+                                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                                    var isDragging = false
+                                    val touchSlop = viewConfiguration.touchSlop
+
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed && change.previousPressed) {
+                                            if (isDragging) {
+                                                change.consume()
+                                                val velocityY = velocityTracker.calculateVelocity().y
+                                                val target = sheetController.settle(velocityY, collapsedOffsetYPx)
+                                                if (target == PlayerSheetAnchor.EXPANDED) {
+                                                    if (!isExpanded) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    viewModel.expandPlayer()
+                                                } else {
+                                                    if (isExpanded) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                    viewModel.collapsePlayer()
+                                                }
+                                            }
+                                            break
+                                        }
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        val totalDeltaY = change.position.y - downY
+                                        val totalDeltaX = (change.position.x - downX).absoluteValue
+                                        if (!isDragging) {
+                                            if (!inFullscreenMode && !isInPipMode && totalDeltaY.absoluteValue > touchSlop && totalDeltaY.absoluteValue > totalDeltaX) {
+                                                isDragging = true
+                                                lastY = change.position.y
+                                                change.consume()
+                                            }
+                                        } else {
+                                            change.consume()
+                                            val incrementalDeltaY = change.position.y - lastY
+                                            lastY = change.position.y
+                                            sheetController.dragBy(incrementalDeltaY, collapsedOffsetYPx)
+                                        }
+                                    }
+                                }
+                            }
                             .clickable(enabled = progress < 0.15f) { viewModel.expandPlayer() },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -755,9 +785,8 @@ fun PlayerScreen(
                     }
                 }
 
-                // 4. Content Below Full Player (Title, Caret, Channel Row, Background Button)
-                if (progress > 0.2f && !inFullscreenMode) {
-                    val fullContentAlpha = ((progress - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                // 4. Content Below Full Player (Title, Caret, Channel Row, Action Row, Queue)
+                if (!inFullscreenMode && !isInPipMode && metrics.detailsAlpha > 0.01f) {
                     val topPaddingBelowVideo = statusBarHeight + (screenWidth * (9f / 16f))
 
                     Column(
@@ -765,7 +794,7 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .padding(top = topPaddingBelowVideo)
                             .fillMaxHeight()
-                            .alpha(fullContentAlpha)
+                            .graphicsLayer { alpha = metrics.detailsAlpha }
                             .verticalScroll(rememberScrollState(), enabled = progress > 0.85f)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -947,102 +976,70 @@ fun PlayerScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // Action buttons row: Background button & Queue button
+                        // Action buttons row: Background, Pop-up (PiP), Queue, Speed
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        if (isFullscreen) {
-                                            isFullscreen = false
-                                            enteredViaAutoRotate = false
-                                            hasSeenLandscapeOrientation = false
-                                            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                        }
-                                        viewModel.setBackgroundOnly(true)
+                            PlayerActionBarButton(
+                                icon = Icons.Default.Headphones,
+                                label = "Background",
+                                active = state.isBackgroundOnly,
+                                onClick = {
+                                    if (isFullscreen) {
+                                        isFullscreen = false
+                                        enteredViaAutoRotate = false
+                                        hasSeenLandscapeOrientation = false
+                                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Headphones,
-                                    contentDescription = "Background",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Background",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
+                                    viewModel.setBackgroundOnly(true)
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+
+                            if (PlayerPipHelper.isPipSupported(context)) {
+                                PopupPlayerActionButton(
+                                    onClick = {
+                                        if (state.isBackgroundOnly) {
+                                            viewModel.resumeFromBackground()
+                                        }
+                                        if (!isExpanded) {
+                                            viewModel.expandPlayer()
+                                        }
+                                        PlayerPipHelper.enterPictureInPicture(
+                                            context = context,
+                                            videoWidth = state.videoWidth,
+                                            videoHeight = state.videoHeight,
+                                            sourceRectHint = videoSourceRect,
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        showQueueSheet = true
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                BadgedBox(
-                                    badge = {
-                                        if (queue.isNotEmpty()) {
-                                            Badge(
-                                                containerColor = colors.accent,
-                                                contentColor = colors.onAccent,
-                                            ) {
-                                                Text("${queue.size}")
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.QueueMusic,
-                                        contentDescription = "Queue",
-                                        tint = if (queue.isNotEmpty()) colors.accent else colors.textPrimary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Queue",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (queue.isNotEmpty()) colors.accent else colors.textPrimary,
-                                )
-                            }
+                            PlayerActionBarButton(
+                                icon = Icons.Default.QueueMusic,
+                                label = if (queue.isNotEmpty()) "Queue (${queue.size})" else "Queue",
+                                active = queue.isNotEmpty(),
+                                onClick = {
+                                    showQueueSheet = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
 
                             val speedActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        showSpeedSheet = true
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Speed,
-                                    contentDescription = "Playback speed and skip silence",
-                                    tint = if (speedActive) colors.accent else colors.textPrimary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = buildString {
-                                        append(formatSpeedLabel(state.playbackSpeed))
-                                        if (state.skipSilenceEnabled) append(" â€¢ Skip")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (speedActive) colors.accent else colors.textPrimary,
-                                )
-                            }
+                            PlayerActionBarButton(
+                                icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
+                                label = buildString {
+                                    append(formatSpeedLabel(state.playbackSpeed))
+                                    if (state.skipSilenceEnabled) append(" • Skip")
+                                },
+                                active = speedActive,
+                                onClick = {
+                                    showSpeedSheet = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
 
                         // Description View (expandable/collapsible, only when non-empty)
@@ -1189,30 +1186,30 @@ fun PlayerScreen(
 
                 // 5. THE SINGLE PERSISTENT VIDEO CONTAINER
                 // Smoothly interpolates width, height, X offset, Y offset and corner radius
-                val videoLeft = lerpDp(8.dp, 0.dp, progress)
-                val videoTop = lerpDp(8.dp, statusBarHeight, progress)
-                val videoWidth = lerpDp(84.dp, screenWidth, progress)
-                val videoHeight = lerpDp(48.dp, screenWidth * (9f / 16f), progress)
-                val videoCornerRadius = lerpDp(8.dp, 0.dp, progress)
-                val videoShape = RoundedCornerShape(videoCornerRadius)
+                val videoTop = lerpDp(metrics.videoTopPadding, statusBarHeight, progress)
+                val videoShape = RoundedCornerShape(metrics.videoCornerRadius)
 
-                val videoBoxModifier = if (inFullscreenMode) {
-                    Modifier
+                val videoBoxModifier = when {
+                    isInPipMode -> Modifier.fillMaxSize()
+                    inFullscreenMode -> Modifier
                         .fillMaxSize()
                         .then(dragGestureModifier)
-                } else {
-                    Modifier
+                    else -> Modifier
                         .offset {
                             IntOffset(
-                                with(density) { videoLeft.roundToPx() },
+                                with(density) { metrics.videoStartPadding.roundToPx() },
                                 with(density) { videoTop.roundToPx() },
                             )
                         }
-                        .size(videoWidth, videoHeight)
+                        .size(metrics.videoWidth, metrics.videoHeight)
                         .clip(videoShape)
                         .then(
-                            if (progress < 0.4f) {
-                                Modifier.border(0.5.dp, colors.hairlineStrong, videoShape)
+                            if (metrics.glassChromeAlpha > 0f) {
+                                Modifier.border(
+                                    width = 0.5.dp,
+                                    color = colors.hairlineStrong.copy(alpha = metrics.glassChromeAlpha),
+                                    shape = videoShape,
+                                )
                             } else {
                                 Modifier
                             },
@@ -1221,11 +1218,23 @@ fun PlayerScreen(
                 }
 
                 Box(
-                    modifier = videoBoxModifier.background(Color.Black),
+                    modifier = videoBoxModifier
+                        .onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInWindow()
+                            if (bounds.width > 0f && bounds.height > 0f) {
+                                videoSourceRect = android.graphics.Rect(
+                                    bounds.left.toInt(),
+                                    bounds.top.toInt(),
+                                    bounds.right.toInt(),
+                                    bounds.bottom.toInt(),
+                                )
+                            }
+                        }
+                        .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Persistent Video PlayerView / Thumbnail (never unmounts)
-                    if (state.isBackgroundOnly) {
+                    if (state.isBackgroundOnly && !isInPipMode) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -1314,7 +1323,7 @@ fun PlayerScreen(
                     }
 
                     // In-Player Subtitle overlay (positioned bottom-center with spacing from bottom)
-                    val showSubtitleOverlay = state.selectedSubtitle != null && !state.isBackgroundOnly && progress > 0.5f && currentCues.isNotEmpty()
+                    val showSubtitleOverlay = !isInPipMode && state.selectedSubtitle != null && !state.isBackgroundOnly && progress > 0.5f && currentCues.isNotEmpty()
                     if (showSubtitleOverlay) {
                         val subtitleText = remember(currentCues) {
                             currentCues.mapNotNull { it.text?.toString() }
@@ -1360,7 +1369,7 @@ fun PlayerScreen(
                     }
 
                     // Buffering Spinner (Expanded only)
-                    if (progress > 0.8f && (state.isResolving || state.isBuffering)) {
+                    if (!isInPipMode && progress > 0.8f && (state.isResolving || state.isBuffering)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1388,7 +1397,7 @@ fun PlayerScreen(
                     }
 
                     // Seek feedback badge: Left -10s
-                    if (progress > 0.8f) {
+                    if (!isInPipMode && progress > 0.8f) {
                         AnimatedVisibility(
                             visible = seekFeedbackText != null && !seekFeedbackIsForward,
                             enter = fadeIn() + scaleIn(initialScale = 0.8f),
@@ -1460,7 +1469,7 @@ fun PlayerScreen(
                     }
 
                     // On-Video Controls Overlay (NewPipe Styled, Expanded only)
-                    if (progress > 0.6f && !state.isBackgroundOnly) {
+                    if (!isInPipMode && progress > 0.6f && !state.isBackgroundOnly) {
                         val controlsAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
 
                         AnimatedVisibility(
@@ -1932,7 +1941,7 @@ fun PlayerScreen(
                     }
 
                     // Error overlay
-                    if (state.error != null && progress > 0.5f) {
+                    if (!isInPipMode && state.error != null && progress > 0.5f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
