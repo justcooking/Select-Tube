@@ -59,8 +59,12 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             uiState.collect { state ->
                 val info = state.playbackInfo ?: return@collect
-                if (state.currentPositionMs > 1000L) {
-                    val durationSec = if (state.durationMs > 0L) state.durationMs / 1000L else info.durationSeconds
+                if (state.isResolving || state.error != null || info.videoId.isBlank() || info.durationSeconds <= 0L) {
+                    return@collect
+                }
+                val durationSec = if (state.durationMs > 0L) state.durationMs / 1000L else info.durationSeconds
+                val recordedPosMs = if (state.isEnded) durationSec * 1000L else state.currentPositionMs
+                if (state.isEnded || recordedPosMs > 1000L) {
                     watchHistoryRepository.recordWatch(
                         videoId = info.videoId,
                         title = info.title,
@@ -68,7 +72,7 @@ class PlayerViewModel @Inject constructor(
                         channelId = info.channelId,
                         thumbnailUrl = info.thumbnailUrl,
                         durationSeconds = durationSec,
-                        positionMs = state.currentPositionMs,
+                        positionMs = recordedPosMs,
                     )
                 }
             }

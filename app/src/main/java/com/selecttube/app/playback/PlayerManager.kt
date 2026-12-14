@@ -301,6 +301,7 @@ class PlayerManager @Inject constructor(
     private var currentPlaybackInfo: ResolvedPlaybackInfo? = null
     private var lastUrlOrId: String? = null
     private var hasRetriedExpiration = false
+    private var sourceRetryCount = 0
     private var resolveJob: Job? = null
     private var preloadJob: Job? = null
     private var preloadedQueueIndex: Int? = null
@@ -325,7 +326,7 @@ class PlayerManager @Inject constructor(
                     it.copy(
                         isPlaying = isPlaying,
                         currentPositionMs = player.currentPosition.coerceAtLeast(0L),
-                        durationMs = player.duration.coerceAtLeast(0L),
+                        durationMs = resolveValidDurationMs(it.durationMs),
                     )
                 }
             }
@@ -333,11 +334,15 @@ class PlayerManager @Inject constructor(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val isBuffering = playbackState == Player.STATE_BUFFERING
                 val isEndedState = playbackState == Player.STATE_ENDED
+                if (playbackState == Player.STATE_READY) {
+                    sourceRetryCount = 0
+                    hasRetriedExpiration = false
+                }
                 _playbackState.update {
                     it.copy(
                         isBuffering = isBuffering,
                         isEnded = if (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING) false else it.isEnded,
-                        durationMs = player.duration.coerceAtLeast(0L),
+                        durationMs = resolveValidDurationMs(it.durationMs),
                         currentPositionMs = player.currentPosition.coerceAtLeast(0L),
                     )
                 }
@@ -373,6 +378,23 @@ class PlayerManager @Inject constructor(
                                 error = null,
                             )
                         }
+                    }
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (!_playbackState.value.isResolving &&
+                    player.currentMediaItem?.mediaId == currentPlaybackInfo?.videoId
+                ) {
+                    _playbackState.update {
+                        it.copy(
+                            currentPositionMs = newPosition.positionMs.coerceAtLeast(0L),
+                            durationMs = resolveValidDurationMs(it.durationMs),
+                        )
                     }
                 }
             }
@@ -494,22 +516,34 @@ class PlayerManager @Inject constructor(
         // Periodic ticker for current position & pre-resolving the next queued video
         scope.launch {
             while (isActive) {
-                if (player.isPlaying) {
+                val state = _playbackState.value
+                if (!state.isResolving &&
+                    player.playbackState != Player.STATE_IDLE &&
+                    player.currentMediaItem?.mediaId == currentPlaybackInfo?.videoId &&
+                    (player.isPlaying || player.playbackState == Player.STATE_READY)
+                ) {
                     val pos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration.coerceAtLeast(0L)
+                    val dur = resolveValidDurationMs(state.durationMs)
                     _playbackState.update {
                         it.copy(
                             currentPositionMs = pos,
                             durationMs = dur,
                         )
                     }
-                    if (dur > 0L && (dur - pos) <= 25_000L) {
+                    if (player.isPlaying && dur > 0L && (dur - pos) <= 25_000L) {
                         maybePreloadNextInQueue()
                     }
                 }
-                delay(500)
+                delay(250)
             }
         }
+    }
+
+    private fun resolveValidDurationMs(fallbackMs: Long): Long {
+        val raw = player.duration
+        if (raw != C.TIME_UNSET && raw > 0L) return raw
+        val infoDur = (currentPlaybackInfo?.durationSeconds ?: 0L) * 1000L
+        return if (infoDur > 0L) infoDur else fallbackMs
     }
 
     fun enqueue(item: PlayQueueItem, playNext: Boolean = false) {
@@ -748,16 +782,26 @@ class PlayerManager @Inject constructor(
         initialThumbnail: String? = null,
         startPositionMs: Long = 0L,
         fromQueueIndex: Int? = null,
+        forceReload: Boolean = false,
     ) {
         netRequestCount.set(0)
-        // If the same video is already loaded and no error, just ensure playing
-        if (lastUrlOrId == urlOrId && currentPlaybackInfo != null && _playbackState.value.error == null) {
+        // If the same video is already loaded, prepared, and healthy, just ensure playing
+        if (!forceReload &&
+            lastUrlOrId == urlOrId &&
+            currentPlaybackInfo != null &&
+            _playbackState.value.error == null &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playerError == null
+        ) {
             if (startPositionMs > 0L) {
+                _playbackState.update { it.copy(currentPositionMs = startPositionMs, isEnded = false) }
                 player.seekTo(startPositionMs)
             } else if (_playbackState.value.isEnded) {
+                _playbackState.update { it.copy(currentPositionMs = 0L, isEnded = false) }
                 player.seekTo(0L)
+            } else {
+                _playbackState.update { it.copy(isEnded = false) }
             }
-            _playbackState.update { it.copy(isEnded = false) }
             if (!player.isPlaying) {
                 player.play()
             }
@@ -783,6 +827,7 @@ class PlayerManager @Inject constructor(
 
         lastUrlOrId = urlOrId
         hasRetriedExpiration = false
+        sourceRetryCount = 0
         resolveJob?.cancel()
         invalidatePreloadedNext()
 
@@ -794,10 +839,10 @@ class PlayerManager @Inject constructor(
                 .build()
         }
 
-        if (fromQueueIndex == null) {
-            player.stop()
-            player.clearMediaItems()
-        }
+        // Always halt old playback immediately when switching videos or reloading
+        player.pause()
+        player.stop()
+        player.clearMediaItems()
 
         val initialMetadata = MediaMetadata.Builder()
             .setTitle(initialTitle ?: currentPlaybackInfo?.title ?: "Loading...")
@@ -874,9 +919,10 @@ class PlayerManager @Inject constructor(
                     .build()
 
                 // 3. Set MediaItem, prepare, and play (standard Media3 pattern)
-                player.setMediaItem(mediaItem)
                 if (startPositionMs > 0L) {
-                    player.seekTo(startPositionMs)
+                    player.setMediaItem(mediaItem, startPositionMs)
+                } else {
+                    player.setMediaItem(mediaItem)
                 }
                 player.prepare()
                 player.play()
@@ -894,6 +940,7 @@ class PlayerManager @Inject constructor(
                         videoQuality = quality,
                         audioTrack = audioTrackLabel,
                         selectedSubtitle = null,
+                        currentPositionMs = startPositionMs.coerceAtLeast(0L),
                         durationMs = (info.durationSeconds * 1000L).coerceAtLeast(0L),
                         videoWidth = info.videoWidth,
                         videoHeight = info.videoHeight,
@@ -925,26 +972,49 @@ class PlayerManager @Inject constructor(
     fun retry() {
         val target = lastUrlOrId ?: return
         hasRetriedExpiration = false
+        sourceRetryCount = 0
+        val resumePos = _playbackState.value.currentPositionMs.takeIf { !_playbackState.value.isEnded } ?: 0L
         playVideoInternal(
             urlOrId = target,
+            startPositionMs = resumePos,
             fromQueueIndex = _currentQueueIndex.value.takeIf { it in _queue.value.indices },
+            forceReload = true,
         )
     }
 
     fun replay() {
-        if (currentPlaybackInfo != null && player.playbackState != Player.STATE_IDLE && _playbackState.value.error == null) {
+        val info = currentPlaybackInfo
+        if (info == null) {
+            retry()
+            return
+        }
+        hasRetriedExpiration = false
+        sourceRetryCount = 0
+        _playbackState.update {
+            it.copy(
+                isEnded = false,
+                isBuffering = true,
+                error = null,
+                currentPositionMs = 0L,
+            )
+        }
+        if (player.playbackState != Player.STATE_IDLE && player.playerError == null && player.mediaItemCount > 0) {
             player.seekTo(0L)
-            _playbackState.update {
-                it.copy(
-                    isEnded = false,
-                    currentPositionMs = 0L,
-                    error = null,
-                )
-            }
+            player.playWhenReady = true
             player.play()
             startPlaybackService()
         } else {
-            retry()
+            // Player entered STATE_IDLE (e.g. after EOF IO error or stop) — rebuild & prepare from 0L
+            val target = lastUrlOrId ?: info.videoId
+            playVideoInternal(
+                urlOrId = target,
+                initialTitle = info.title,
+                initialChannel = info.channelName,
+                initialThumbnail = info.thumbnailUrl,
+                startPositionMs = 0L,
+                fromQueueIndex = _currentQueueIndex.value.takeIf { it in _queue.value.indices },
+                forceReload = true,
+            )
         }
     }
 
@@ -953,8 +1023,8 @@ class PlayerManager @Inject constructor(
             player.pause()
         } else {
             if (_playbackState.value.isEnded) {
-                player.seekTo(0L)
-                _playbackState.update { it.copy(isEnded = false, currentPositionMs = 0L) }
+                replay()
+                return
             }
             player.play()
             startPlaybackService()
@@ -1420,15 +1490,25 @@ class PlayerManager @Inject constructor(
             return
         }
 
-        if (is403 && !hasRetriedExpiration && currentPlaybackInfo != null) {
+        val isRecoverableMidVideoError = is403 ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+
+        if (isRecoverableMidVideoError && sourceRetryCount < 2 && currentPlaybackInfo != null) {
+            sourceRetryCount++
             hasRetriedExpiration = true
-            val resumePosition = player.currentPosition
+            val resumePosition = player.currentPosition.coerceAtLeast(_playbackState.value.currentPositionMs)
             netRequestCount.set(0)
+            Log.w(LOG_TAG, "Mid-video IO/Source error (attempt $sourceRetryCount, code=${error.errorCode}); re-resolving at $resumePosition ms.")
             scope.launch {
                 try {
-                    _playbackState.update { it.copy(isResolving = true, error = null) }
+                    _playbackState.update { it.copy(isBuffering = true, error = null) }
                     val freshInfo = streamResolver.reResolve(currentPlaybackInfo!!)
                     currentPlaybackInfo = freshInfo
+                    resolvedInfoMap[freshInfo.videoId] = freshInfo
                     val metadata = MediaMetadata.Builder()
                         .setTitle(freshInfo.title)
                         .setArtist(freshInfo.channelName)
@@ -1439,14 +1519,13 @@ class PlayerManager @Inject constructor(
                     // Update map entry
                     streamMap[freshInfo.videoId] = freshInfo.stream
 
-                    val mediaItem = MediaItem.Builder()
+                    val freshMediaItem = MediaItem.Builder()
                         .setMediaId(freshInfo.videoId)
                         .setUri(Uri.parse(freshInfo.originalUrl))
                         .setMediaMetadata(metadata)
                         .build()
 
-                    player.setMediaItem(mediaItem, resumePosition)
-                    player.seekTo(resumePosition)
+                    player.setMediaItem(freshMediaItem, resumePosition)
                     player.prepare()
                     player.play()
 
@@ -1461,6 +1540,7 @@ class PlayerManager @Inject constructor(
                     _playbackState.update {
                         it.copy(
                             isResolving = false,
+                            isBuffering = false,
                             error = "Video stream expired and could not be renewed. Tap Retry.",
                         )
                     }

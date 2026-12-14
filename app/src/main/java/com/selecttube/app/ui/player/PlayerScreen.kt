@@ -377,6 +377,10 @@ fun PlayerScreen(
     var lastUserInteractionTime by remember { mutableLongStateOf(0L) }
     var scrubPositionMs by remember { mutableStateOf<Long?>(null) }
 
+    LaunchedEffect(state.playbackInfo?.videoId, state.isEnded, isExpanded) {
+        scrubPositionMs = null
+    }
+
     // Back button priority
     BackHandler(enabled = isQualityMenuOpen) {
         isQualityMenuOpen = false
@@ -538,7 +542,7 @@ fun PlayerScreen(
                             // Tap on video area: only if not consumed by a button and menu not open
                             val currentP = sheetController.expandFraction
                             if (currentP > 0.85f) {
-                                if (state.error == null && !state.isBackgroundOnly) {
+                                if (state.error == null && !state.isBackgroundOnly && !state.isEnded) {
                                     val now = System.currentTimeMillis()
                                     val tapX = change.position.x
                                     val width = size.width
