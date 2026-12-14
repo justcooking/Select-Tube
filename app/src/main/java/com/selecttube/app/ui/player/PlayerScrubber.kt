@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,16 +52,15 @@ import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.liquidGlass
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /**
  * Machined hardware timeline scrubber (Braun / NLE playhead aesthetic).
  *
- * Replaces generic rounded progress bars & glowing dots with:
- * - Stacked monospace timecodes cleanly above a full-width rail (never clipped on narrow edges)
- * - Ultra-thin 2dp precision rail (expands smoothly to 4dp while scrubbing) with subtle calibration ticks
- * - Vertical machined playhead needle (2.5dp × 14dp, extending to 18dp on drag)
- * - Crisp dark micro-gaps cut at chapter timestamps + haptic detents on chapter crossings
- * - Liquid-glass floating timecode + chapter pill above the needle while scrubbing
+ * Uses a stable normalized `SliderState` (`0f..1f`) so [durationMs] updates never destroy
+ * active drag state or reset the playhead, plus a brief post-seek hold so the timecode
+ * never snaps back to the pre-seek position while ExoPlayer seeks asynchronously.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,10 +75,36 @@ internal fun PlayerScrubber(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    val activePosMs = scrubPositionMs ?: currentPositionMs
+    val safeDurationMs = durationMs.coerceAtLeast(0L)
     val isScrubbing = scrubPositionMs != null
-    val duration = maxOf(durationMs.toFloat(), 1f)
-    val clampedValue = activePosMs.toFloat().coerceIn(0f, duration)
+
+    // Brief post-seek hold so the scrubber doesn't flash back to the old position while ExoPlayer buffers the seek
+    var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(pendingSeekMs, currentPositionMs) {
+        val target = pendingSeekMs ?: return@LaunchedEffect
+        if (abs(currentPositionMs - target) <= 1_500L) {
+            pendingSeekMs = null
+        }
+    }
+    LaunchedEffect(pendingSeekMs) {
+        if (pendingSeekMs != null) {
+            delay(1_500L)
+            pendingSeekMs = null
+        }
+    }
+
+    val rawActivePosMs = scrubPositionMs ?: pendingSeekMs ?: currentPositionMs
+    val activePosMs = if (safeDurationMs > 0L) {
+        rawActivePosMs.coerceIn(0L, safeDurationMs)
+    } else {
+        rawActivePosMs.coerceAtLeast(0L)
+    }
+
+    val targetFraction = if (safeDurationMs > 0L) {
+        (activePosMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
 
     val activeChapterIndex = remember(chapters, activePosMs) {
         if (chapters.isEmpty()) -1
@@ -95,14 +121,15 @@ internal fun PlayerScrubber(
         lastScrubChapterIndex = activeChapterIndex
     }
 
-    val scrubberState = remember(duration) {
+    // Stable normalized 0f..1f SliderState — never recreated when durationMs loads or updates
+    val scrubberState = remember {
         SliderState(
-            value      = clampedValue,
-            trackRange = 0f..duration,
+            value      = targetFraction,
+            trackRange = 0f..1f,
         )
     }
     if (!isScrubbing) {
-        scrubberState.value = clampedValue
+        scrubberState.value = targetFraction
     }
 
     val railHeight by animateDpAsState(
@@ -204,7 +231,7 @@ internal fun PlayerScrubber(
             }
 
             Text(
-                text  = formatPlayerTime(durationMs),
+                text  = formatPlayerTime(safeDurationMs),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFF2F0EB).copy(alpha = 0.6f),
             )
@@ -213,12 +240,20 @@ internal fun PlayerScrubber(
         // ── Machined Timeline Track + Playhead Needle ───────────────────────
         Slider(
             state         = scrubberState,
-            onValueChange = {
-                scrubberState.value = it
-                onScrubChange(it.toLong())
+            enabled       = safeDurationMs > 0L,
+            onValueChange = { fraction ->
+                val clampedFrac = fraction.coerceIn(0f, 1f)
+                scrubberState.value = clampedFrac
+                val newPosMs = (clampedFrac * safeDurationMs.toFloat()).toLong().coerceIn(0L, safeDurationMs)
+                pendingSeekMs = null
+                onScrubChange(newPosMs)
             },
             onValueChangeFinished = {
-                onScrubFinished(scrubberState.value.toLong())
+                val finalPosMs = (scrubberState.value.coerceIn(0f, 1f) * safeDurationMs.toFloat())
+                    .toLong()
+                    .coerceIn(0L, safeDurationMs)
+                pendingSeekMs = finalPosMs
+                onScrubFinished(finalPosMs)
             },
             thumb = {
                 Spacer(modifier = Modifier.size(12.dp))
@@ -276,11 +311,12 @@ internal fun PlayerScrubber(
                     }
 
                     // Chapter micro-gaps cut cleanly into the rail
-                    if (chapters.isNotEmpty() && duration > 1f) {
+                    if (chapters.isNotEmpty() && safeDurationMs > 0L) {
                         val gapWidth = 2.5.dp.toPx()
+                        val durationF = safeDurationMs.toFloat()
                         chapters.forEach { chap ->
                             if (chap.startSeconds > 0L) {
-                                val chapFrac = ((chap.startSeconds * 1000f) / duration).coerceIn(0f, 1f)
+                                val chapFrac = ((chap.startSeconds * 1000f) / durationF).coerceIn(0f, 1f)
                                 val chapX = minX + (maxX - minX) * chapFrac
                                 drawRect(
                                     color   = Color(0xFF09090B),
@@ -291,7 +327,7 @@ internal fun PlayerScrubber(
                         }
                     }
 
-                    // Vertical machined playhead needle (replaces generic circle thumb)
+                    // Vertical machined playhead needle
                     val needleH = needleHeight.toPx()
                     drawLine(
                         color       = Color(0xFFF2F0EB),
