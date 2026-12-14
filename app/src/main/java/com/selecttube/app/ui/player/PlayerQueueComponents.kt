@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +80,7 @@ internal fun PlayerQueueSection(
     onSaveAsPlaylist: () -> Unit,
     onOpenFullQueue: () -> Unit,
     modifier: Modifier = Modifier,
+    isEnded: Boolean = false,
 ) {
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -187,6 +189,7 @@ internal fun PlayerQueueSection(
                     isCurrent = isCurrent,
                     isPlayed  = isPlayed,
                     isPlaying = isPlaying,
+                    isEnded   = isCurrent && isEnded,
                     onClick   = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onPlayItem(actualIdx)
@@ -231,6 +234,7 @@ internal fun PlayerQueueBottomSheet(
     onOpenSleepTimer: () -> Unit,
     onSaveAsPlaylist: () -> Unit,
     onDismiss: () -> Unit,
+    isEnded: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val colors = SelectTubeTheme.colors
@@ -377,6 +381,7 @@ internal fun PlayerQueueBottomSheet(
                             isCurrent = isCurrent,
                             isPlayed  = isPlayed,
                             isPlaying = isPlaying,
+                            isEnded   = isCurrent && isEnded,
                             onClick   = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayIndex(index)
@@ -455,6 +460,7 @@ private fun QueueRowItem(
     isCurrent: Boolean,
     isPlayed: Boolean,
     isPlaying: Boolean,
+    isEnded: Boolean = false,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
 ) {
@@ -481,8 +487,16 @@ private fun QueueRowItem(
         ) {
             if (isCurrent) {
                 Icon(
-                    imageVector        = if (isPlaying) Icons.Default.Pause else Icons.Default.Audiotrack,
-                    contentDescription = if (isPlaying) "Playing" else "Paused",
+                    imageVector        = when {
+                        isEnded   -> Icons.Default.Replay
+                        isPlaying -> Icons.Default.Audiotrack
+                        else      -> Icons.Default.Pause
+                    },
+                    contentDescription = when {
+                        isEnded   -> "Ended"
+                        isPlaying -> "Playing"
+                        else      -> "Paused"
+                    },
                     tint               = colors.accent,
                     modifier           = Modifier.size(16.dp),
                 )
