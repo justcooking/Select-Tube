@@ -974,6 +974,7 @@ class PlayerManager @Inject constructor(
                         error = e.localizedMessage ?: "Failed to resolve video stream.",
                     )
                 }
+                player.pause()
             } finally {
                 releaseResolutionLocks()
             }

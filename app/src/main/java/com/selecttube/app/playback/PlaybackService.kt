@@ -15,6 +15,15 @@ import javax.inject.Inject
 
 private const val LOG_TAG = "SelectTubeMedia"
 
+internal fun shouldStopPlaybackService(isIdle: Boolean, playWhenReady: Boolean, isResolving: Boolean): Boolean =
+    isIdle && !playWhenReady && !isResolving
+
+internal fun shouldKeepPlaybackForeground(
+    startInForegroundRequired: Boolean,
+    isResolving: Boolean,
+    playWhenReady: Boolean,
+): Boolean = startInForegroundRequired || isResolving || playWhenReady
+
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
 
@@ -28,16 +37,11 @@ class PlaybackService : MediaSessionService() {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            val player = playerManager.player
-            // When the user dismisses the notification while paused, Media3 stops the player
-            // (STATE_IDLE). We stop the service so it doesn't linger as a background process.
-            if (playbackState == Player.STATE_IDLE &&
-                !player.playWhenReady &&
-                !playerManager.playbackState.value.isResolving
-            ) {
-                Log.d(LOG_TAG, "PlaybackService: player IDLE and not playing → stopSelf()")
-                stopSelf()
-            }
+            stopIfIdleAndNotPlaying(playbackState == Player.STATE_IDLE)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            stopIfIdleAndNotPlaying(playerManager.player.playbackState == Player.STATE_IDLE)
         }
     }
 
@@ -106,9 +110,11 @@ class PlaybackService : MediaSessionService() {
      * We never return early here — doing so blocks the update and leaves the placeholder visible.
      */
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        val shouldStayForeground = startInForegroundRequired ||
-            playerManager.playbackState.value.isResolving ||
-            session.player.playWhenReady
+        val shouldStayForeground = shouldKeepPlaybackForeground(
+            startInForegroundRequired = startInForegroundRequired,
+            isResolving = playerManager.playbackState.value.isResolving,
+            playWhenReady = session.player.playWhenReady,
+        )
         Log.d(
             LOG_TAG,
             "PlaybackService.onUpdateNotification called with title: '${session.player.mediaMetadata.title}', " +
@@ -122,6 +128,14 @@ class PlaybackService : MediaSessionService() {
         // If we promoted with a placeholder but super did not yet set isForegroundStarted
         // (because we track it ourselves), mark it now so we don't post the placeholder again.
         isForegroundStarted = true
+    }
+
+    private fun stopIfIdleAndNotPlaying(isIdle: Boolean) {
+        val player = playerManager.player
+        if (shouldStopPlaybackService(isIdle, player.playWhenReady, playerManager.playbackState.value.isResolving)) {
+            Log.d(LOG_TAG, "PlaybackService: player IDLE and not playing → stopSelf()")
+            stopSelf()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
