@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Select Tube — Only the channels you chose.</title>
-  <meta name="description" content="A curated, subscription-only YouTube client for Android. No algorithms, no Shorts rabbit holes, no ads, and no account required." />
+  <meta name="description" content="A curated, subscription-only YouTube client for Android and Windows. No algorithms, no Shorts rabbit holes, no ads, and no account required." />
   <meta name="theme-color" content="#0D0E14" />
   <link rel="icon" type="image/png" href="assets/favicon.png?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -59,17 +59,21 @@
           </a>
 
           <a
-            href="https://github.com/justcooking/Select-Tube"
-            target="_blank"
-            rel="noopener"
+            id="desktop-download-btn"
+            href="https://github.com/justcooking/Select-Tube-Desktop/releases/latest"
             class="btn-secondary"
           >
-            Source on GitHub
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span id="desktop-download-label">Download for Windows</span>
           </a>
         </div>
 
         <p id="release-meta" class="release-meta">
-          Android 8.0 and up · Free &amp; Open Source · No Ads
+          Android 8.0+ · Windows 10/11 · Free &amp; Open Source · No Ads
         </p>
 
         <!-- Live Release Notes -->
@@ -192,7 +196,7 @@
             </div>
             <div>
               <h3>Build your own playlists</h3>
-              <p>Save YouTube playlists or make your own custom ones on your phone, shuffle them, and line up what plays next.</p>
+              <p>Save YouTube playlists or make your own custom ones on your device, shuffle them, and line up what plays next.</p>
             </div>
           </div>
 
@@ -205,7 +209,7 @@
             </div>
             <div>
               <h3>Send videos straight from YouTube</h3>
-              <p>See a link in a chat or on YouTube? Tap Share and pick Select Tube. If it's from a channel you already approved, it plays right away.</p>
+              <p>See a link in a chat or on YouTube? Share or paste it into Select Tube. If it's from a channel you already approved, it plays right away.</p>
             </div>
           </div>
 
@@ -218,7 +222,7 @@
             </div>
             <div>
               <h3>Updates itself inside the app</h3>
-              <p>You only have to install it once. When a new version comes out, the app lets you know and updates itself.</p>
+              <p>You only have to install it once. When a new version comes out, the app lets you know and updates itself on both Android and Windows.</p>
             </div>
           </div>
         </div>
@@ -229,8 +233,8 @@
     <section id="install" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>How to put it on your phone</h2>
-          <p>Select Tube isn't on the Google Play Store, so you grab it straight from here. Takes under a minute.</p>
+          <h2>Get started in under a minute</h2>
+          <p>Select Tube isn't on the Google Play Store or Microsoft Store, so you grab it straight from here.</p>
         </div>
 
         <ol class="steps-grid">
@@ -250,6 +254,24 @@
             <p>Pick Adult or Child mode, add the channels you want to keep up with, and you're good to go.</p>
           </li>
         </ol>
+
+        <div class="desktop-install-note">
+          <div>
+            <h3>Installing on Windows?</h3>
+            <p>
+              Click <strong>Download for Windows</strong> above and run the setup installer. Everything is bundled
+              (no extra runtimes needed), and future updates install automatically inside the app.
+            </p>
+          </div>
+          <a
+            href="https://github.com/justcooking/Select-Tube-Desktop"
+            target="_blank"
+            rel="noopener"
+            class="btn-secondary btn-compact"
+          >
+            Windows Source
+          </a>
+        </div>
       </div>
     </section>
   </main>
@@ -258,8 +280,9 @@
     <div class="container footer-inner">
       <span>Select Tube · Free &amp; Open Source · Built by <a class="footer-author" href="https://nejadihsan.me" target="_blank" rel="noopener">Nejad Ihsan</a></span>
       <div class="footer-links">
-        <a href="https://github.com/justcooking/Select-Tube" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/justcooking/Select-Tube/releases" target="_blank" rel="noopener">All Releases</a>
+        <a href="https://github.com/justcooking/Select-Tube" target="_blank" rel="noopener">Android GitHub</a>
+        <a href="https://github.com/justcooking/Select-Tube-Desktop" target="_blank" rel="noopener">Windows GitHub</a>
+        <a href="https://github.com/justcooking/Select-Tube/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/justcooking/Select-Tube/issues" target="_blank" rel="noopener">Report a Bug</a>
       </div>
     </div>
