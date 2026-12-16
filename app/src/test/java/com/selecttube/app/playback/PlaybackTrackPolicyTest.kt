@@ -16,10 +16,12 @@ class PlaybackTrackPolicyTest {
 
     @Test
     fun `service stays active during resolution or playback and stops only when idle and paused`() {
+        assertTrue(shouldKeepPlaybackForeground(true, isResolving = false, playWhenReady = false))
         assertTrue(shouldKeepPlaybackForeground(false, isResolving = true, playWhenReady = false))
         assertTrue(shouldKeepPlaybackForeground(false, isResolving = false, playWhenReady = true))
         assertFalse(shouldKeepPlaybackForeground(false, isResolving = false, playWhenReady = false))
 
+        assertFalse(shouldStopPlaybackService(isIdle = false, playWhenReady = false, isResolving = false))
         assertFalse(shouldStopPlaybackService(isIdle = true, playWhenReady = true, isResolving = false))
         assertFalse(shouldStopPlaybackService(isIdle = true, playWhenReady = false, isResolving = true))
         assertTrue(shouldStopPlaybackService(isIdle = true, playWhenReady = false, isResolving = false))
