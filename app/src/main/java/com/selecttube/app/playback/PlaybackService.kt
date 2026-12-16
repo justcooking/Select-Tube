@@ -108,7 +108,7 @@ class PlaybackService : MediaSessionService() {
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val shouldStayForeground = startInForegroundRequired ||
             playerManager.playbackState.value.isResolving ||
-            (session.player.playWhenReady && session.player.playbackState != Player.STATE_IDLE)
+            session.player.playWhenReady
         Log.d(
             LOG_TAG,
             "PlaybackService.onUpdateNotification called with title: '${session.player.mediaMetadata.title}', " +
@@ -132,8 +132,8 @@ class PlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = playerManager.player
         val isResolving = playerManager.playbackState.value.isResolving
-        if (!isResolving && (!player.playWhenReady || player.mediaItemCount == 0 ||
-            player.playbackState == Player.STATE_ENDED)
+        if (!isResolving &&
+            (!player.playWhenReady || player.playbackState == Player.STATE_ENDED)
         ) {
             Log.d(LOG_TAG, "PlaybackService.onTaskRemoved: not playing → stopSelf()")
             stopSelf()

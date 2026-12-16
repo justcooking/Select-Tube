@@ -69,6 +69,9 @@ private const val LOG_TAG = "SelectTubeMedia"
 private const val NET_LOG_TAG = "SelectTubeNet"
 private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
+internal fun shouldDisableVideoTrack(isAppInBackground: Boolean, isBackgroundOnly: Boolean): Boolean =
+    isAppInBackground || isBackgroundOnly
+
 data class PlayQueueItem(
     val videoId: String,
     val title: String,
@@ -305,6 +308,7 @@ class PlayerManager @Inject constructor(
     private var resolveJob: Job? = null
     private var preloadJob: Job? = null
     private var preloadedQueueIndex: Int? = null
+    private var isAppInBackground = false
 
     private var resolveWakeLock: PowerManager.WakeLock? = null
     private var resolveWifiLock: WifiManager.WifiLock? = null
@@ -489,6 +493,10 @@ class PlayerManager @Inject constructor(
                 // Reset subtitles to off on new video
                 player.trackSelectionParameters = player.trackSelectionParameters
                     .buildUpon()
+                    .setTrackTypeDisabled(
+                        C.TRACK_TYPE_VIDEO,
+                        shouldDisableVideoTrack(isAppInBackground, _playbackState.value.isBackgroundOnly),
+                    )
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                     .build()
@@ -831,19 +839,7 @@ class PlayerManager @Inject constructor(
         resolveJob?.cancel()
         invalidatePreloadedNext()
 
-        val preserveBackgroundOnly = fromQueueIndex != null && _playbackState.value.isBackgroundOnly
-        if (_playbackState.value.isBackgroundOnly && !preserveBackgroundOnly) {
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                .build()
-        }
-
-        // Always halt old playback immediately when switching videos or reloading
-        player.pause()
-        player.stop()
-        player.clearMediaItems()
-
+        val preserveBackgroundOnly = _playbackState.value.isBackgroundOnly
         val initialMetadata = MediaMetadata.Builder()
             .setTitle(initialTitle ?: currentPlaybackInfo?.title ?: "Loading...")
             .setArtist(initialChannel ?: currentPlaybackInfo?.channelName ?: "")
@@ -880,6 +876,21 @@ class PlayerManager @Inject constructor(
                 skipSilenceEnabled = prev.skipSilenceEnabled,
             )
         }
+
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(
+                C.TRACK_TYPE_VIDEO,
+                shouldDisableVideoTrack(isAppInBackground, preserveBackgroundOnly),
+            )
+            .build()
+
+        // Mark the transition before stopping the old item so the service remains alive.
+        if (fromQueueIndex == null) {
+            player.pause()
+        }
+        player.stop()
+        player.clearMediaItems()
 
         startPlaybackService()
 
@@ -1036,12 +1047,6 @@ class PlayerManager @Inject constructor(
         resolveJob?.cancel()
         invalidatePreloadedNext()
         releaseResolutionLocks()
-        if (_playbackState.value.isBackgroundOnly) {
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                .build()
-        }
         player.stop()
         player.clearMediaItems()
         player.setPlaybackSpeed(1.0f)
@@ -1052,6 +1057,7 @@ class PlayerManager @Inject constructor(
         _queue.value = emptyList()
         _currentQueueIndex.value = -1
         _playbackState.update { PlaybackState() }
+        setVideoTrackDisabled(isAppInBackground)
     }
 
     private fun syncQueueItemMetadata(index: Int, info: ResolvedPlaybackInfo) {
@@ -1200,11 +1206,23 @@ class PlayerManager @Inject constructor(
 
     fun setBackgroundOnly(enabled: Boolean) {
         if (_playbackState.value.isBackgroundOnly == enabled) return
+        _playbackState.update { it.copy(isBackgroundOnly = enabled) }
+        setVideoTrackDisabled(shouldDisableVideoTrack(isAppInBackground, enabled))
+    }
+
+    fun setAppInBackground(inBackground: Boolean) {
+        if (isAppInBackground == inBackground) return
+        isAppInBackground = inBackground
+        setVideoTrackDisabled(
+            shouldDisableVideoTrack(isAppInBackground, _playbackState.value.isBackgroundOnly),
+        )
+    }
+
+    private fun setVideoTrackDisabled(disabled: Boolean) {
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, disabled)
             .build()
-        _playbackState.update { it.copy(isBackgroundOnly = enabled) }
     }
 
     fun seekTo(positionMs: Long) {

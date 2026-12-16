@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.selecttube.app.deeplink.DeepLinkManager
+import com.selecttube.app.playback.PlayerManager
 import com.selecttube.app.ui.navigation.AppNavigation
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -18,6 +19,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var deepLinkManager: DeepLinkManager
+
+    @Inject
+    lateinit var playerManager: PlayerManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +39,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         deepLinkManager.handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        playerManager.setAppInBackground(false)
+    }
+
+    override fun onStop() {
+        if (!isInPictureInPictureMode) {
+            playerManager.setAppInBackground(true)
+        }
+        super.onStop()
     }
 
     /**
