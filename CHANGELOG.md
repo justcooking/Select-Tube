@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.17
+- Fixed background queue transitions stalling by keeping the playback service alive and disabling the video renderer while the app is backgrounded
+
 ## v1.0.16
 - Fixed playback state machine when switching videos so old timestamps never bleed into new videos or Watch History
 - Fixed Replay button responsiveness and stream recovery so tapping Replay always restarts from 0:00
