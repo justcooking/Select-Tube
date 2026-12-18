@@ -44,6 +44,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.VideoFeedItem
+import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
@@ -125,6 +128,7 @@ fun ChannelScreen(
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
 
     val assignedPlaylistIds by produceState<List<String>>(
         initialValue = emptyList(),
@@ -229,6 +233,54 @@ fun ChannelScreen(
                             contentDescription = "Back",
                             tint = Color.White,
                         )
+                    }
+                },
+                actions = {
+                    if (
+                        state.isAllowed &&
+                        state.categorisationEnabled &&
+                        state.appMode == AppMode.ADULT
+                    ) {
+                        Box {
+                            TextButton(onClick = { showCategoryMenu = true }) {
+                                Text(
+                                    state.categories.firstOrNull { it.id == state.categoryId }?.name
+                                        ?: "Uncategorised",
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showCategoryMenu,
+                                onDismissRequest = { showCategoryMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Uncategorised") },
+                                    onClick = {
+                                        viewModel.assignCategory(null)
+                                        showCategoryMenu = false
+                                    },
+                                )
+                                state.categories.forEach { category ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            val parentName = category.parentId?.let { parentId ->
+                                                state.categories.firstOrNull { it.id == parentId }?.name
+                                            }
+                                            Text(
+                                                if (parentName == null) category.name
+                                                else "$parentName / ${category.name}",
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.assignCategory(category.id)
+                                            showCategoryMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

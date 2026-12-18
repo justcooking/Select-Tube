@@ -27,4 +27,13 @@ interface ChannelDao {
 
     @Query("SELECT COUNT(*) FROM channels")
     suspend fun count(): Int
+
+    @Query("UPDATE channels SET categoryId = :categoryId WHERE channelId = :channelId")
+    suspend fun updateCategory(channelId: String, categoryId: String?)
+
+    @Query("UPDATE channels SET categoryId = :categoryId WHERE channelId IN (:channelIds)")
+    suspend fun updateCategories(channelIds: List<String>, categoryId: String?)
+
+    @Query("UPDATE channels SET categoryId = NULL WHERE categoryId IN (:categoryIds)")
+    suspend fun clearCategories(categoryIds: List<String>)
 }

@@ -17,6 +17,7 @@ data class Channel(
      */
     val activationTimestamp: Long?,
     val addedAt: Long,
+    val categoryId: String? = null,
 ) {
     val isActive: Boolean
         get() = activationTimestamp == null || System.currentTimeMillis() >= activationTimestamp
@@ -36,4 +37,5 @@ fun ChannelEntity.toDomain() = Channel(
     thumbnailUrl      = thumbnailUrl,
     activationTimestamp = activationTimestamp,
     addedAt           = addedAt,
+    categoryId        = categoryId,
 )

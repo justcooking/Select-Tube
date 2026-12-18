@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
@@ -90,6 +92,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.selecttube.app.data.db.LocalPlaylistWithCount
+import com.selecttube.app.data.db.CategoryEntity
+import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
@@ -126,6 +130,7 @@ fun FeedScreen(
     onPlayNext: (VideoActionTarget) -> Unit = {},
     onEnqueue: (VideoActionTarget) -> Unit = {},
     onAddPlaylist: () -> Unit = {},
+    onManageCategories: () -> Unit = {},
     isCurrentlyPlaying: Boolean = false,
     viewModel: FeedViewModel = hiltViewModel(),
 ) {
@@ -139,6 +144,7 @@ fun FeedScreen(
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var showCreateLocalPlaylistDialog by remember { mutableStateOf(false) }
     var newLocalPlaylistName by remember { mutableStateOf("") }
+    var showCategorySheet by rememberSaveable { mutableStateOf(false) }
 
     val colors = SelectTubeTheme.colors
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -179,6 +185,21 @@ fun FeedScreen(
         onInstall = viewModel::installUpdate,
         onRetry = viewModel::retryUpdate,
     )
+
+    if (showCategorySheet && state.categorisationEnabled) {
+        CategoryModeSheet(
+            state = state,
+            onDismiss = { showCategorySheet = false },
+            onSelect = {
+                viewModel.selectCategory(it)
+                showCategorySheet = false
+            },
+            onManageCategories = {
+                showCategorySheet = false
+                onManageCategories()
+            },
+        )
+    }
 
     // Create Playlist — ModalBottomSheet
     if (showCreateLocalPlaylistDialog) {
@@ -342,11 +363,42 @@ fun FeedScreen(
                         TopAppBar(
                             scrollBehavior = scrollBehavior,
                             title = {
-                                Text(
-                                    text  = "Select Tube",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = colors.textPrimary,
-                                )
+                                if (state.categorisationEnabled) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(SelectTubeRadius.Input))
+                                            .hairlineBorder(
+                                                RoundedCornerShape(SelectTubeRadius.Input),
+                                                colors.hairline,
+                                            )
+                                            .clickable { showCategorySheet = true },
+                                        color = colors.glassSurfaceStrong,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = categoryModeLabel(
+                                                    state.selectedCategoryId,
+                                                    state.categories,
+                                                ).uppercase(),
+                                                style = SelectTubeTextStyles.Label,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text("▾", color = colors.textSecondary)
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text  = "Select Tube",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.textPrimary,
+                                    )
+                                }
                             },
                             actions = {
                                 IconButton(
@@ -429,13 +481,17 @@ fun FeedScreen(
                                                     Spacer(modifier = Modifier.height(16.dp))
                                                 }
                                                 Text(
-                                                    text  = "No videos found",
+                                                    text  = if (state.categorisationEnabled && state.selectedCategoryId != null) {
+                                                        "No videos in ${categoryModeLabel(state.selectedCategoryId, state.categories)}"
+                                                    } else "No videos found",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     color = colors.textPrimary,
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
                                                 Text(
-                                                    text      = "No videos available from your active channels yet.",
+                                                    text      = if (state.categorisationEnabled && state.selectedCategoryId != null) {
+                                                        "Try another category or choose All Channels."
+                                                    } else "No videos available from your active channels yet.",
                                                     style     = MaterialTheme.typography.bodyMedium,
                                                     textAlign = TextAlign.Center,
                                                     color     = colors.textSecondary,
@@ -546,7 +602,10 @@ fun FeedScreen(
 
                             2 -> {
                                 RecentsView(
-                                    history        = watchHistory,
+                                    history        = if (
+                                        state.categorisationEnabled &&
+                                        state.selectedCategoryId != null
+                                    ) watchHistory.filter { it.channelId in state.visibleChannelIds } else watchHistory,
                                     onVideoClick   = onRecentVideoClick,
                                     onDeleteItem   = viewModel::deleteHistoryItem,
                                     onClearHistory = viewModel::clearWatchHistory,
@@ -577,6 +636,145 @@ private data class FeedSection(
     val header: String,
     val videos: List<VideoFeedItem>,
 )
+
+private fun categoryModeLabel(selectedId: String?, categories: List<CategoryEntity>): String {
+    if (selectedId == null) return "All Channels"
+    if (selectedId == com.selecttube.app.data.repository.CategoryRepository.UNCATEGORISED_CATEGORY_ID) {
+        return "Uncategorised"
+    }
+    val selected = categories.firstOrNull { it.id == selectedId } ?: return "All Channels"
+    val parentName = selected.parentId?.let { parentId ->
+        categories.firstOrNull { it.id == parentId }?.name
+    }
+    return if (parentName == null) selected.name else "$parentName / ${selected.name}"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryModeSheet(
+    state: FeedUiState,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+    onManageCategories: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = "SELECT MODE",
+                style = SelectTubeTextStyles.SectionHeader,
+                color = colors.textMuted,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            CategoryModeRow(
+                title = "All Channels",
+                count = state.activeChannels.size,
+                selected = state.selectedCategoryId == null,
+                onClick = { onSelect(null) },
+            )
+            val topLevel = state.categories.filter { it.parentId == null }
+            topLevel.forEach { category ->
+                val children = state.categories.filter { it.parentId == category.id }
+                val ids = children.map { it.id }.toSet() + category.id
+                CategoryModeRow(
+                    title = category.name,
+                    count = state.activeChannels.count { it.categoryId in ids },
+                    selected = state.selectedCategoryId == category.id,
+                    onClick = { onSelect(category.id) },
+                )
+                children.forEach { child ->
+                    CategoryModeRow(
+                        title = child.name,
+                        count = state.activeChannels.count { it.categoryId == child.id },
+                        selected = state.selectedCategoryId == child.id,
+                        indented = true,
+                        onClick = { onSelect(child.id) },
+                    )
+                }
+            }
+            val uncategorisedCount = state.activeChannels.count { it.categoryId == null }
+            if (uncategorisedCount > 0) {
+                CategoryModeRow(
+                    title = "Uncategorised",
+                    count = uncategorisedCount,
+                    selected = state.selectedCategoryId == com.selecttube.app.data.repository.CategoryRepository.UNCATEGORISED_CATEGORY_ID,
+                    onClick = {
+                        onSelect(com.selecttube.app.data.repository.CategoryRepository.UNCATEGORISED_CATEGORY_ID)
+                    },
+                )
+            }
+            if (state.appMode == AppMode.ADULT) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = colors.hairline,
+                )
+                TextButton(
+                    onClick = onManageCategories,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Manage categories →",
+                        color = colors.textPrimary,
+                        style = SelectTubeTextStyles.Label,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun CategoryModeRow(
+    title: String,
+    count: Int,
+    selected: Boolean,
+    indented: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(SelectTubeRadius.Input))
+            .clickable(onClick = onClick),
+        color = if (selected) colors.surface3 else Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (indented) 32.dp else 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                style = if (indented) MaterialTheme.typography.bodyMedium else SelectTubeTextStyles.Label,
+                color = if (selected) colors.textPrimary else colors.textSecondary,
+            )
+            Text("$count", color = colors.textMuted, style = MaterialTheme.typography.labelMedium)
+            if (selected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.padding(start = 8.dp).size(16.dp),
+                )
+            }
+        }
+    }
+}
 
 private fun groupVideosEditorially(videos: List<VideoFeedItem>): List<FeedSection> {
     if (videos.isEmpty()) return emptyList()

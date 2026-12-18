@@ -63,6 +63,7 @@ import com.selecttube.app.ui.playlist.LocalPlaylistScreen
 import com.selecttube.app.ui.playlist.PlaylistScreen
 import com.selecttube.app.ui.search.SearchScreen
 import com.selecttube.app.ui.settings.SettingsScreen
+import com.selecttube.app.ui.settings.CategoryManagerScreen
 
 @Composable
 fun AppNavigation(
@@ -144,6 +145,7 @@ fun AppNavigation(
                 composable(Screen.Feed.route) {
                     FeedScreen(
                         onOpenSettings = { navController.navigate(Screen.Settings.route) },
+                        onManageCategories = { navController.navigate(Screen.CategoryManager.route) },
                         onOpenSearch = { navController.navigate(Screen.Search.route) },
                         onVideoClick = { video ->
                             playerViewModel.playVideo(
@@ -273,6 +275,13 @@ fun AppNavigation(
                         onNavigateBack = { navController.popBackStack() },
                         onAddChannel = { navController.navigate(Screen.AddChannel.route) },
                         onAddPlaylist = { navController.navigate(Screen.AddPlaylist.route) },
+                        onManageCategories = { navController.navigate(Screen.CategoryManager.route) },
+                    )
+                }
+
+                composable(Screen.CategoryManager.route) {
+                    CategoryManagerScreen(
+                        onNavigateBack = { navController.popBackStack() },
                     )
                 }
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
+import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.update.AppReleaseInfo
 import com.selecttube.app.data.update.AppUpdateManager
 import com.selecttube.app.data.update.UpdateState
@@ -46,6 +47,7 @@ data class SettingsUiState(
     val parentalShortsDisabled: Boolean = false,
     val parentalDailyLimitMinutes: Int = 0,
     val parentalBedtimeEnabled: Boolean = false,
+    val categorisationEnabled: Boolean = false,
     // Parent authentication state in Child Mode
     val isParentUnlocked: Boolean = false,
     val unlockPasswordInput: String = "",
@@ -62,6 +64,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: ChannelRepository,
+    private val categoryRepository: CategoryRepository,
     private val appUpdateManager: AppUpdateManager,
 ) : ViewModel() {
 
@@ -84,6 +87,11 @@ class SettingsViewModel @Inject constructor(
         observeChannels()
         observePlaylists()
         observePreferences()
+        viewModelScope.launch {
+            categoryRepository.categorisationEnabled.collect { enabled ->
+                _uiState.update { it.copy(categorisationEnabled = enabled) }
+            }
+        }
     }
 
     private fun observeChannels() {
@@ -185,6 +193,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setParentalBedtimeEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.setParentalBedtimeEnabled(enabled) }
+    }
+
+    fun setCategorisationEnabled(enabled: Boolean) {
+        viewModelScope.launch { categoryRepository.setCategorisationEnabled(enabled) }
     }
 
     // ── Parent Unlock in Child Mode ───────────────────────────────────────────

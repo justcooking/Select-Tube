@@ -30,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,12 +43,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +75,7 @@ fun AddChannelScreen(
     viewModel: AddChannelViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isSuccess) {
         if (state.isSuccess) {
@@ -207,6 +214,53 @@ fun AddChannelScreen(
                             Icon(Icons.Default.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Resolve & Add to Review List")
+                        }
+                    }
+                }
+            }
+
+            if (
+                state.categorisationEnabled &&
+                state.appMode == AppMode.ADULT &&
+                state.stagedChannels.isNotEmpty()
+            ) {
+                Column {
+                    Text(
+                        "Assign these channels to",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { categoryMenuExpanded = true }) {
+                            Text(
+                                state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name
+                                    ?: "Uncategorised",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = categoryMenuExpanded,
+                            onDismissRequest = { categoryMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Uncategorised") },
+                                onClick = {
+                                    viewModel.onCategorySelected(null)
+                                    categoryMenuExpanded = false
+                                },
+                            )
+                            state.categories.forEach { category ->
+                                DropdownMenuItem(
+                                    text = {
+                                        val parentName = category.parentId?.let { parentId ->
+                                            state.categories.firstOrNull { it.id == parentId }?.name
+                                        }
+                                        Text(if (parentName == null) category.name else "$parentName / ${category.name}")
+                                    },
+                                    onClick = {
+                                        viewModel.onCategorySelected(category.id)
+                                        categoryMenuExpanded = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
