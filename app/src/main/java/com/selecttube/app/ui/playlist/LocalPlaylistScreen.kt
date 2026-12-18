@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -66,18 +67,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.selecttube.app.data.db.LocalPlaylistVideoEntity
 import com.selecttube.app.playback.PlayQueueItem
+import com.selecttube.app.ui.common.WatchProgressOverlay
+import com.selecttube.app.ui.common.WatchProgressViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocalPlaylistScreen(
     onNavigateBack: () -> Unit,
-    onPlayVideo: (videoId: String, title: String, channelName: String, thumbnailUrl: String?) -> Unit,
+    onPlayVideo: (videoId: String, title: String, channelName: String, thumbnailUrl: String?, startPositionMs: Long) -> Unit,
     onPlayAll: (List<PlayQueueItem>) -> Unit,
     onPlayBackground: (videoId: String, title: String, channelName: String, thumbnailUrl: String?) -> Unit,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
+    val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
+    val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
 
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -273,6 +278,7 @@ fun LocalPlaylistScreen(
                                             channelName = v.channelName,
                                             thumbnailUrl = v.thumbnailUrl,
                                             durationSeconds = v.durationSeconds,
+                                            startPositionMs = watchProgress[v.videoId]?.resumePositionMs ?: 0L,
                                         )
                                     }
                                     onPlayAll(queueItems)
@@ -304,8 +310,15 @@ fun LocalPlaylistScreen(
                     LocalPlaylistVideoRow(
                         index = index + 1,
                         video = video,
+                        progress = watchProgress[video.videoId],
                         onClick = {
-                            onPlayVideo(video.videoId, video.title, video.channelName, video.thumbnailUrl)
+                            onPlayVideo(
+                                video.videoId,
+                                video.title,
+                                video.channelName,
+                                video.thumbnailUrl,
+                                watchProgress[video.videoId]?.resumePositionMs ?: 0L,
+                            )
                         },
                         onRemove = { viewModel.removeVideo(video.videoId) },
                     )
@@ -320,6 +333,7 @@ fun LocalPlaylistScreen(
 private fun LocalPlaylistVideoRow(
     index: Int,
     video: LocalPlaylistVideoEntity,
+    progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -351,7 +365,7 @@ private fun LocalPlaylistVideoRow(
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -380,6 +394,7 @@ private fun LocalPlaylistVideoRow(
                     )
                 }
             }
+            WatchProgressOverlay(progress)
         }
 
         Spacer(modifier = Modifier.width(12.dp))

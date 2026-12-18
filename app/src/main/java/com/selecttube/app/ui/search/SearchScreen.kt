@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -77,6 +78,8 @@ import com.selecttube.app.domain.Channel
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
+import com.selecttube.app.ui.common.WatchProgressOverlay
+import com.selecttube.app.ui.common.WatchProgressViewModel
 import com.selecttube.app.ui.theme.Brand500
 import com.selecttube.app.ui.theme.Brand700
 import com.selecttube.app.ui.theme.Brand900
@@ -95,6 +98,8 @@ fun SearchScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
+    val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -135,6 +140,7 @@ fun SearchScreen(
                         uploadTimestamp = 0L,
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
+                        resumePositionMs = watchProgress[target.videoId]?.resumePositionMs ?: 0L,
                     )
                 )
             },
@@ -436,7 +442,11 @@ fun SearchScreen(
                                 }
                                 SearchResultCard(
                                     video = video,
-                                    onVideoClick = { onVideoClick(video) },
+                                    progress = watchProgress[video.videoId],
+                                    onVideoClick = {
+                                        val progress = watchProgress[video.videoId]
+                                        onVideoClick(video.copy(resumePositionMs = progress?.resumePositionMs ?: 0L))
+                                    },
                                     onChannelClick = {
                                         onChannelClick(video.channelId, video.channelName)
                                     },
@@ -540,6 +550,7 @@ private fun FilterChipItem(
 @Composable
 private fun SearchResultCard(
     video: VideoFeedItem,
+    progress: com.selecttube.app.data.repository.WatchProgress?,
     onVideoClick: () -> Unit,
     onChannelClick: () -> Unit,
     onMoreOptions: () -> Unit,
@@ -565,7 +576,7 @@ private fun SearchResultCard(
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -600,6 +611,7 @@ private fun SearchResultCard(
                     )
                 }
             }
+            WatchProgressOverlay(progress)
         }
 
         Spacer(modifier = Modifier.height(10.dp))

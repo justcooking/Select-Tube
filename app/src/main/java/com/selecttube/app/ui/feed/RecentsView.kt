@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.selecttube.app.data.db.WatchHistoryEntity
+import com.selecttube.app.data.repository.calculateWatchProgress
+import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.formatDuration
 import com.selecttube.app.ui.theme.SelectTubeMotion
@@ -195,10 +198,11 @@ private fun RecentsItem(
     val thumbShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
     val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
-    val totalMs = item.durationSeconds * 1000L
-    val progress = if (totalMs > 0L) {
-        (item.lastPositionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
+    val watchProgress = calculateWatchProgress(
+        positionMs = item.lastPositionMs,
+        durationMs = item.durationSeconds * 1_000L,
+    )
+    val progress = watchProgress.fraction
 
     val target = remember(item) {
         VideoActionTarget(
@@ -246,7 +250,7 @@ private fun RecentsItem(
                 AsyncImage(
                     model              = req,
                     contentDescription = item.title,
-                    modifier           = Modifier.fillMaxSize(),
+                    modifier           = Modifier.fillMaxSize().alpha(if (watchProgress.isWatched) 0.68f else 1f),
                     contentScale       = ContentScale.Crop,
                 )
             } else {
@@ -288,22 +292,7 @@ private fun RecentsItem(
                 }
             }
 
-            if (progress > 0.02f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(Color.White.copy(alpha = 0.18f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(Color(0xFFF2F0EB)),
-                    )
-                }
-            }
+            WatchProgressOverlay(watchProgress)
         }
 
         Row(
@@ -330,7 +319,7 @@ private fun RecentsItem(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                if (item.lastPositionMs > 5000L && progress < 0.95f) {
+                if (item.lastPositionMs > 5000L && !watchProgress.isWatched) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
                         color    = colors.surface2,

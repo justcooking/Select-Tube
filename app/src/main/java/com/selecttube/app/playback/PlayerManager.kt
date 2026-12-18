@@ -78,6 +78,7 @@ data class PlayQueueItem(
     val channelName: String,
     val thumbnailUrl: String?,
     val durationSeconds: Long = 0L,
+    val startPositionMs: Long = 0L,
 )
 
 data class SleepTimerInfo(
@@ -588,6 +589,7 @@ class PlayerManager @Inject constructor(
             initialTitle = target.title,
             initialChannel = target.channelName,
             initialThumbnail = target.thumbnailUrl,
+            startPositionMs = target.startPositionMs,
             fromQueueIndex = safeIndex,
         )
     }
