@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,6 +50,7 @@ import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
 import com.selecttube.app.ui.theme.liquidGlass
 import com.selecttube.app.ui.theme.pressScale
+import com.selecttube.app.data.repository.WatchProgress
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -57,7 +60,7 @@ fun VideoItemCard(
     thumbnailUrl: String?,
     durationSeconds: Long,
     uploadDateText: String? = null,
-    watchProgress: Float = 0f,
+    watchProgress: WatchProgress? = null,
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -105,7 +108,9 @@ fun VideoItemCard(
                 AsyncImage(
                     model              = request,
                     contentDescription = title,
-                    modifier           = Modifier.fillMaxSize(),
+                    modifier           = Modifier
+                        .fillMaxSize()
+                        .alpha(if (watchProgress?.isWatched == true) 0.68f else 1f),
                     contentScale       = ContentScale.Crop,
                 )
             } else {
@@ -117,7 +122,7 @@ fun VideoItemCard(
                 )
             }
 
-            if (durationSeconds > 0 || watchProgress > 0.02f) {
+            if (durationSeconds > 0 || watchProgress != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -149,22 +154,7 @@ fun VideoItemCard(
             }
 
             // Monochrome bone-white watch progress hairline
-            if (watchProgress > 0.02f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(Color.White.copy(alpha = 0.18f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(watchProgress.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(Color(0xFFF2F0EB)),
-                    )
-                }
-            }
+            WatchProgressOverlay(watchProgress)
         }
 
         // ── Metadata Row (48dp accessible hit target for MoreVert) ──────────
@@ -216,6 +206,46 @@ fun VideoItemCard(
     }
 }
 
+@Composable
+fun BoxScope.WatchProgressOverlay(
+    progress: WatchProgress?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SelectTubeTheme.colors
+    val watchProgress = progress ?: return
+    if (watchProgress.fraction > 0f) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .align(Alignment.BottomCenter)
+                .background(colors.textMuted.copy(alpha = 0.55f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (watchProgress.isWatched) 1f else watchProgress.fraction.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(colors.textPrimary),
+            )
+        }
+    }
+    if (watchProgress.isWatched) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(SelectTubeRadius.Badge))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+        ) {
+            Text(
+                text = "WATCHED",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textPrimary,
+            )
+        }
+    }
+}
+
 internal fun formatDuration(durationSeconds: Long): String {
     if (durationSeconds <= 0) return ""
     val hours   = durationSeconds / 3600
@@ -238,7 +268,7 @@ private fun VideoItemCardPreview() {
             thumbnailUrl    = null,
             durationSeconds = 1482L,
             uploadDateText  = "3 hours ago",
-            watchProgress   = 0.42f,
+            watchProgress   = WatchProgress(25_200L, 60_000L, 0.42f, false),
             onClick         = {},
             onMoreOptions   = {},
             modifier        = Modifier.padding(vertical = 12.dp),

@@ -78,6 +78,7 @@ data class PlayQueueItem(
     val channelName: String,
     val thumbnailUrl: String?,
     val durationSeconds: Long = 0L,
+    val startPositionMs: Long = 0L,
 )
 
 data class SleepTimerInfo(
@@ -465,6 +466,9 @@ class PlayerManager @Inject constructor(
                 }
                 if (nextIdx in _queue.value.indices) {
                     _currentQueueIndex.value = nextIdx
+                    _queue.value[nextIdx].startPositionMs
+                        .takeIf { it > 0L }
+                        ?.let { player.seekTo(it) }
                 }
                 preloadedQueueIndex = null
                 currentPlaybackInfo = nextInfo
@@ -588,6 +592,7 @@ class PlayerManager @Inject constructor(
             initialTitle = target.title,
             initialChannel = target.channelName,
             initialThumbnail = target.thumbnailUrl,
+            startPositionMs = target.startPositionMs,
             fromQueueIndex = safeIndex,
         )
     }
@@ -603,6 +608,7 @@ class PlayerManager @Inject constructor(
             initialTitle = nextItem.title,
             initialChannel = nextItem.channelName,
             initialThumbnail = nextItem.thumbnailUrl,
+            startPositionMs = nextItem.startPositionMs,
             fromQueueIndex = nextIndex,
         )
     }
@@ -627,6 +633,7 @@ class PlayerManager @Inject constructor(
                 initialTitle = prevItem.title,
                 initialChannel = prevItem.channelName,
                 initialThumbnail = prevItem.thumbnailUrl,
+                startPositionMs = prevItem.startPositionMs,
                 fromQueueIndex = prevQueueIndex,
             )
             return
@@ -664,6 +671,7 @@ class PlayerManager @Inject constructor(
             initialTitle = target.title,
             initialChannel = target.channelName,
             initialThumbnail = target.thumbnailUrl,
+            startPositionMs = target.startPositionMs,
             fromQueueIndex = index,
         )
     }

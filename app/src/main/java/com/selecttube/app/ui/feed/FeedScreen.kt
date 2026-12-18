@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +71,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,12 +93,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.db.CategoryEntity
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.db.WatchHistoryEntity
+import com.selecttube.app.data.repository.calculateWatchProgress
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.DockDestination
@@ -139,6 +146,7 @@ fun FeedScreen(
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     var selectedFeedTab by rememberSaveable { mutableIntStateOf(0) }
+    val feedGridState = rememberLazyGridState()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
@@ -163,18 +171,34 @@ fun FeedScreen(
 
     val watchProgressMap = remember(watchHistory) {
         watchHistory.associate { item ->
-            val totalMs = item.durationSeconds * 1000L
-            val prog = if (totalMs > 0L) (item.lastPositionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) else 0f
-            item.videoId to prog
+            item.videoId to calculateWatchProgress(
+                positionMs = item.lastPositionMs,
+                durationMs = item.durationSeconds * 1_000L,
+            )
         }
     }
 
     val resumeCandidate = remember(watchHistory) {
         watchHistory.firstOrNull { item ->
-            val totalMs = item.durationSeconds * 1000L
-            if (totalMs <= 0L) return@firstOrNull false
-            val progress = item.lastPositionMs.toFloat() / totalMs.toFloat()
-            item.lastPositionMs > 5_000L && progress in 0.02f..0.94f
+            val progress = calculateWatchProgress(item.lastPositionMs, item.durationSeconds * 1_000L)
+            item.lastPositionMs > 5_000L && !progress.isWatched && progress.fraction >= 0.02f
+        }
+    }
+
+    LaunchedEffect(
+        selectedFeedTab,
+        state.videos.size,
+        state.isFeedExhausted,
+        state.hasActiveChannels,
+    ) {
+        if (selectedFeedTab != 0 || !state.hasActiveChannels || state.isFeedExhausted || state.isLoading) return@LaunchedEffect
+        snapshotFlow {
+            val layout = feedGridState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val totalItems = layout.totalItemsCount
+            (totalItems > 0 && lastVisible >= totalItems - 6) to totalItems
+        }.distinctUntilChanged().collect { nearBottom ->
+            if (nearBottom.first) viewModel.loadMoreFeed()
         }
     }
 
@@ -281,6 +305,7 @@ fun FeedScreen(
                         uploadTimestamp = 0L,
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
+                        resumePositionMs = watchProgressMap[target.videoId]?.resumePositionMs ?: 0L,
                     ),
                 )
             },
@@ -449,6 +474,7 @@ fun FeedScreen(
                                         state.isLoading && state.videos.isEmpty() -> {
                                             LazyVerticalGrid(
                                                 columns               = GridCells.Fixed(gridColumns),
+                                                state                 = feedGridState,
                                                 modifier              = Modifier.fillMaxSize(),
                                                 contentPadding        = PaddingValues(top = 8.dp, bottom = listBottomPadding),
                                                 verticalArrangement   = Arrangement.spacedBy(SelectTubeSpacing.FeedCardGap),
@@ -496,6 +522,10 @@ fun FeedScreen(
                                                     textAlign = TextAlign.Center,
                                                     color     = colors.textSecondary,
                                                 )
+                                                if (state.isFeedExhausted) {
+                                                    Spacer(modifier = Modifier.height(20.dp))
+                                                    EndOfFeedFooter()
+                                                }
                                             }
                                         }
 
@@ -506,6 +536,7 @@ fun FeedScreen(
 
                                             LazyVerticalGrid(
                                                 columns               = GridCells.Fixed(gridColumns),
+                                                state                 = feedGridState,
                                                 modifier              = Modifier.fillMaxSize(),
                                                 contentPadding        = PaddingValues(top = 6.dp, bottom = listBottomPadding),
                                                 verticalArrangement   = Arrangement.spacedBy(SelectTubeSpacing.FeedCardGap),
@@ -549,7 +580,7 @@ fun FeedScreen(
                                                         contentType = { "video_item" },
                                                     ) { video ->
                                                         val videoKey = video.videoId.ifBlank { video.url }
-                                                        val target = remember(video) {
+                                                        val target = remember(video, watchProgressMap[videoKey]) {
                                                             VideoActionTarget(
                                                                 videoId         = videoKey,
                                                                 title           = video.title,
@@ -557,6 +588,7 @@ fun FeedScreen(
                                                                 channelId       = video.channelId.orEmpty(),
                                                                 thumbnailUrl    = video.thumbnailUrl,
                                                                 durationSeconds = video.durationSeconds,
+                                                                resumePositionMs = watchProgressMap[videoKey]?.resumePositionMs ?: 0L,
                                                             )
                                                         }
                                                         VideoItemCard(
@@ -565,8 +597,11 @@ fun FeedScreen(
                                                             thumbnailUrl    = video.thumbnailUrl,
                                                             durationSeconds = video.durationSeconds,
                                                             uploadDateText  = video.uploadDateText,
-                                                            watchProgress   = watchProgressMap[videoKey] ?: 0f,
-                                                            onClick         = { onVideoClick(video) },
+                                                            watchProgress   = watchProgressMap[videoKey],
+                                                            onClick         = {
+                                                                val progress = watchProgressMap[videoKey]
+                                                                onVideoClick(video.copy(resumePositionMs = progress?.resumePositionMs ?: 0L))
+                                                            },
                                                             onMoreOptions   = { activeActionTarget = target },
                                                         )
                                                     }
@@ -576,7 +611,21 @@ fun FeedScreen(
                                                     key  = "caught_up_footer",
                                                     span = { GridItemSpan(gridColumns) },
                                                 ) {
-                                                    CaughtUpFooter()
+                                                    when {
+                                                        state.isLoadingMore -> Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(vertical = 18.dp),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            CircularProgressIndicator(
+                                                                modifier = Modifier.size(18.dp),
+                                                                strokeWidth = 1.5.dp,
+                                                                color = colors.textMuted,
+                                                            )
+                                                        }
+                                                        state.isFeedExhausted -> EndOfFeedFooter()
+                                                    }
                                                 }
                                             }
                                         }
@@ -969,7 +1018,7 @@ private fun ContinueWatchingHero(
 }
 
 @Composable
-private fun CaughtUpFooter() {
+private fun EndOfFeedFooter() {
     val colors = SelectTubeTheme.colors
     Column(
         modifier            = Modifier
@@ -985,15 +1034,9 @@ private fun CaughtUpFooter() {
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text  = "YOU'RE ALL CAUGHT UP",
+            text  = "END OF FEED",
             style = SelectTubeTextStyles.SectionHeader,
             color = colors.textMuted,
-        )
-        Text(
-            text      = "Finite feed · Only your chosen channels.",
-            style     = MaterialTheme.typography.bodySmall,
-            color     = colors.textMuted.copy(alpha = 0.75f),
-            textAlign = TextAlign.Center,
         )
     }
 }

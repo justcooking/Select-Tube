@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.0
+- Added an unlimited, shuffled feed with paginated channel batches and automatic loading as you scroll.
+- Added reactive watch progress and watched indicators across Feed, Channel, Playlists, Search, and History, with resume playback for partially watched videos.
+
 ## v1.1.0
 - Added optional two-level channel categorisation with a feed header mode switcher and category bottom sheet.
 - Added category management in Settings, including subcategories and channel assignment.

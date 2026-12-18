@@ -49,6 +49,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import coil.compose.AsyncImage
 import com.selecttube.app.data.preferences.AppMode
+import com.selecttube.app.data.repository.calculateWatchProgress
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.ui.addchannel.AddChannelScreen
 import com.selecttube.app.ui.addplaylist.AddPlaylistScreen
@@ -153,6 +154,7 @@ fun AppNavigation(
                                 title = video.title,
                                 channelName = video.channelName,
                                 thumbnailUrl = video.thumbnailUrl,
+                                startPositionMs = video.resumePositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -172,6 +174,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -184,6 +187,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -194,7 +198,10 @@ fun AppNavigation(
                                 title = recent.title,
                                 channelName = recent.channelName,
                                 thumbnailUrl = recent.thumbnailUrl,
-                                startPositionMs = recent.lastPositionMs,
+                                startPositionMs = calculateWatchProgress(
+                                    positionMs = recent.lastPositionMs,
+                                    durationMs = recent.durationSeconds * 1_000L,
+                                ).resumePositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -220,6 +227,7 @@ fun AppNavigation(
                                 title = video.title,
                                 channelName = video.channelName,
                                 thumbnailUrl = video.thumbnailUrl,
+                                startPositionMs = video.resumePositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -239,6 +247,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -251,6 +260,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -315,6 +325,7 @@ fun AppNavigation(
                                 title = video.title,
                                 channelName = video.channelName,
                                 thumbnailUrl = video.thumbnailUrl,
+                                startPositionMs = video.resumePositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -337,6 +348,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -349,6 +361,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -369,12 +382,13 @@ fun AppNavigation(
                 ) {
                     LocalPlaylistScreen(
                         onNavigateBack = { navController.popBackStack() },
-                        onPlayVideo = { videoId, title, channelName, thumbnailUrl ->
+                        onPlayVideo = { videoId, title, channelName, thumbnailUrl, startPositionMs ->
                             playerViewModel.playVideo(
                                 urlOrId = videoId,
                                 title = title,
                                 channelName = channelName,
                                 thumbnailUrl = thumbnailUrl,
+                                startPositionMs = startPositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -410,6 +424,7 @@ fun AppNavigation(
                                 title = video.title,
                                 channelName = video.channelName,
                                 thumbnailUrl = video.thumbnailUrl,
+                                startPositionMs = video.resumePositionMs,
                             )
                             playerViewModel.expandPlayer()
                         },
@@ -429,6 +444,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -441,6 +457,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )

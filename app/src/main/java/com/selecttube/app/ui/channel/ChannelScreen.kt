@@ -75,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +97,8 @@ import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
+import com.selecttube.app.ui.common.WatchProgressOverlay
+import com.selecttube.app.ui.common.WatchProgressViewModel
 import com.selecttube.app.ui.theme.Accent
 import com.selecttube.app.ui.theme.Hairline
 import com.selecttube.app.ui.theme.Surface0
@@ -124,6 +127,8 @@ fun ChannelScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
+    val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
@@ -175,6 +180,7 @@ fun ChannelScreen(
                         uploadTimestamp = 0L,
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
+                        resumePositionMs = watchProgress[target.videoId]?.resumePositionMs ?: 0L,
                     )
                 )
             },
@@ -903,7 +909,11 @@ fun ChannelScreen(
                                                         Box(modifier = Modifier.weight(1f)) {
                                                             ShortGridItem(
                                                                 video = shortVideo,
-                                                                onClick = { onVideoClick(shortVideo) },
+                                                                progress = watchProgress[shortVideo.videoId],
+                                                                onClick = {
+                                                                    val progress = watchProgress[shortVideo.videoId]
+                                                                    onVideoClick(shortVideo.copy(resumePositionMs = progress?.resumePositionMs ?: 0L))
+                                                                },
                                                             )
                                                         }
                                                     }
@@ -925,7 +935,7 @@ fun ChannelScreen(
 
                                             items(state.videos, key = { it.videoId.ifBlank { it.url } }) { video ->
                                                 val videoKey = video.videoId.ifBlank { video.url }
-                                                val target = remember(video) {
+                                                val target = remember(video, watchProgress[videoKey]) {
                                                     VideoActionTarget(
                                                         videoId = videoKey,
                                                         title = video.title,
@@ -933,12 +943,17 @@ fun ChannelScreen(
                                                         channelId = video.channelId.orEmpty(),
                                                         thumbnailUrl = video.thumbnailUrl,
                                                         durationSeconds = video.durationSeconds,
+                                                        resumePositionMs = watchProgress[videoKey]?.resumePositionMs ?: 0L,
                                                     )
                                                 }
                                                 ChannelWidescreenVideoItem(
                                                     video = video,
                                                     isLiveTab = state.selectedCategory == ChannelCategory.LIVESTREAMS,
-                                                    onClick = { onVideoClick(video) },
+                                                    progress = watchProgress[videoKey],
+                                                    onClick = {
+                                                        val progress = watchProgress[videoKey]
+                                                        onVideoClick(video.copy(resumePositionMs = progress?.resumePositionMs ?: 0L))
+                                                    },
                                                     onMoreOptions = { activeActionTarget = target },
                                                 )
                                             }
@@ -1119,6 +1134,7 @@ fun ChannelScreen(
 @Composable
 private fun ShortGridItem(
     video: VideoFeedItem,
+    progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
 ) {
     Card(
@@ -1135,7 +1151,7 @@ private fun ShortGridItem(
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -1190,6 +1206,7 @@ private fun ShortGridItem(
                         )
                     }
                 }
+                WatchProgressOverlay(progress)
             }
         }
     }
@@ -1203,6 +1220,7 @@ private fun ShortGridItem(
 private fun ChannelWidescreenVideoItem(
     video: VideoFeedItem,
     isLiveTab: Boolean,
+    progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
 ) {
@@ -1228,7 +1246,7 @@ private fun ChannelWidescreenVideoItem(
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -1276,6 +1294,7 @@ private fun ChannelWidescreenVideoItem(
                     )
                 }
             }
+            WatchProgressOverlay(progress)
         }
 
         Spacer(modifier = Modifier.height(10.dp))

@@ -10,4 +10,5 @@ data class VideoFeedItem(
     val uploadTimestamp: Long = 0L,
     val durationSeconds: Long = 0L,
     val url: String = "",
+    val resumePositionMs: Long = 0L,
 )

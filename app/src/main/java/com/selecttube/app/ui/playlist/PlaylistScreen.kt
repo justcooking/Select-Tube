@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -75,6 +76,8 @@ import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
+import com.selecttube.app.ui.common.WatchProgressOverlay
+import com.selecttube.app.ui.common.WatchProgressViewModel
 import com.selecttube.app.ui.theme.Brand700
 import com.selecttube.app.ui.theme.Brand900
 import java.util.Locale
@@ -93,6 +96,8 @@ fun PlaylistScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
+    val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
@@ -127,6 +132,7 @@ fun PlaylistScreen(
                         uploadTimestamp = 0L,
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
+                        resumePositionMs = watchProgress[target.videoId]?.resumePositionMs ?: 0L,
                     )
                 )
             },
@@ -242,6 +248,8 @@ fun PlaylistScreen(
                                                 channelName = v.channelName,
                                                 thumbnailUrl = v.thumbnailUrl,
                                                 durationSeconds = v.durationSeconds,
+                                                startPositionMs = watchProgress[v.videoId.ifBlank { v.url }]
+                                                    ?.resumePositionMs ?: 0L,
                                             )
                                         }
                                         onPlayAll(queueItems, 0)
@@ -318,7 +326,7 @@ fun PlaylistScreen(
                             }
 
                             itemsIndexed(state.videos, key = { _, v -> v.videoId }) { index, video ->
-                                val target = remember(video) {
+                                val target = remember(video, watchProgress[video.videoId.ifBlank { video.url }]) {
                                     VideoActionTarget(
                                         videoId = video.videoId.ifBlank { video.url },
                                         title = video.title,
@@ -326,11 +334,14 @@ fun PlaylistScreen(
                                         channelId = video.channelId.orEmpty(),
                                         thumbnailUrl = video.thumbnailUrl,
                                         durationSeconds = video.durationSeconds,
+                                        resumePositionMs = watchProgress[video.videoId.ifBlank { video.url }]
+                                            ?.resumePositionMs ?: 0L,
                                     )
                                 }
                                 PlaylistTrackItem(
                                     index = index + 1,
                                     video = video,
+                                    progress = watchProgress[video.videoId.ifBlank { video.url }],
                                     isInteractive = state.isAllowed && state.isActive,
                                     onClick = {
                                         if (!state.isAllowed) {
@@ -343,6 +354,8 @@ fun PlaylistScreen(
                                                     channelName = v.channelName,
                                                     thumbnailUrl = v.thumbnailUrl,
                                                     durationSeconds = v.durationSeconds,
+                                                    startPositionMs = watchProgress[v.videoId.ifBlank { v.url }]
+                                                        ?.resumePositionMs ?: 0L,
                                                 )
                                             }
                                             onPlayAll(queueItems, index)
@@ -612,6 +625,7 @@ private fun PlaylistHeaderCard(
 private fun PlaylistTrackItem(
     index: Int,
     video: VideoFeedItem,
+    progress: com.selecttube.app.data.repository.WatchProgress?,
     isInteractive: Boolean,
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
@@ -647,7 +661,7 @@ private fun PlaylistTrackItem(
                 model = video.thumbnailUrl,
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
             )
             if (video.durationSeconds > 0) {
                 Surface(
@@ -667,6 +681,7 @@ private fun PlaylistTrackItem(
                     )
                 }
             }
+            WatchProgressOverlay(progress)
         }
 
         Spacer(modifier = Modifier.width(12.dp))

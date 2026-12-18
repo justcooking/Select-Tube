@@ -2,6 +2,7 @@ package com.selecttube.app.data.youtube
 
 import com.selecttube.app.domain.Channel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -57,6 +58,14 @@ data class ChannelTabPageResult(
     val nextPage: Page?,
 )
 
+data class ChannelVideosPage(
+    val items: List<VideoFeedItem>,
+    val canonicalChannelId: String,
+    val tabExtractor: ChannelTabExtractor?,
+    val nextPage: Page?,
+    val error: String? = null,
+)
+
 class ChannelNotFoundException(message: String, cause: Throwable? = null) : Exception(message, cause)
 class PlaylistNotFoundException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -84,6 +93,8 @@ class YouTubeRepository @Inject constructor() {
             val id = extractor.id.ifBlank {
                 try {
                     youtubeService.channelLHFactory.fromUrl(url).id
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     trimmed.substringAfterLast("/").substringBefore("?")
                 }
@@ -117,6 +128,8 @@ class YouTubeRepository @Inject constructor() {
                 url = try { extractor.url.ifBlank { url } } catch (e: Throwable) { url },
                 bannerUrl = bannerUrl,
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // If direct channel URL failed and input was not an explicit URL or UC-ID, try searching
             if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://") && !trimmed.startsWith("UC")) {
@@ -411,66 +424,91 @@ class YouTubeRepository @Inject constructor() {
         )
     }
 
-    /**
-     * Fetches up to [maxVideos] recent regular videos from a channel's Videos tab.
-     * Excludes Shorts and live streams.
-     * Throws on failure so callers can identify per-channel errors.
-     */
-    suspend fun fetchChannelVideos(
-        channelId: String,
-        maxVideos: Int = 15,
-    ): List<VideoFeedItem> = withContext(Dispatchers.IO) {
+    suspend fun fetchInitialChannelVideosPage(channelId: String): ChannelVideosPage = withContext(Dispatchers.IO) {
         val canonicalId = resolveCanonicalId(channelId)
-
-        val tabExtractor = try {
-            youtubeService.getChannelTabExtractorFromId(canonicalId, ChannelTabs.VIDEOS).apply {
-                fetchPage()
-            }
-        } catch (e: Exception) {
-            // Fallback: try fetching channel extractor directly and locating videos tab
-            val url = normalizeToYouTubeChannelUrl(canonicalId)
-            val channelExtractor = youtubeService.getChannelExtractor(url)
-            channelExtractor.fetchPage()
-            val tabs = channelExtractor.tabs
-            val videosTab = tabs?.firstOrNull { tabHandler ->
-                tabHandler.contentFilters?.contains(ChannelTabs.VIDEOS) == true ||
-                    tabHandler.contentFilters?.any { it.contains("videos", ignoreCase = true) } == true ||
-                    tabHandler.id.contains("videos", ignoreCase = true)
-            } ?: tabs?.firstOrNull() ?: throw e
-
-            youtubeService.getChannelTabExtractor(videosTab).apply {
-                fetchPage()
-            }
-        }
-
-        val page = tabExtractor.initialPage ?: return@withContext emptyList()
-        val items = page.items ?: return@withContext emptyList()
-
-        items
-            .filterIsInstance<StreamInfoItem>()
-            .filter { item ->
-                // Filter out Shorts
-                val isShort = try {
-                    item.isShortFormContent
-                } catch (e: Throwable) {
-                    false
-                } || item.url.contains("/shorts/", ignoreCase = true)
-
-                // Filter out live streams
-                val isLive = try {
-                    val streamType = item.streamType
-                    streamType == StreamType.LIVE_STREAM ||
-                        streamType == StreamType.AUDIO_LIVE_STREAM ||
-                        streamType.name.contains("LIVE", ignoreCase = true) ||
-                        streamType.name.contains("SHORT", ignoreCase = true)
-                } catch (e: Throwable) {
-                    false
+        try {
+            val extractor = try {
+                youtubeService.getChannelTabExtractorFromId(canonicalId, ChannelTabs.VIDEOS).apply {
+                    fetchPage()
                 }
-
-                !isShort && !isLive
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val url = normalizeToYouTubeChannelUrl(canonicalId)
+                val channelExtractor = youtubeService.getChannelExtractor(url).apply { fetchPage() }
+                val videosTab = channelExtractor.tabs?.firstOrNull { tab ->
+                    tab.contentFilters?.contains(ChannelTabs.VIDEOS) == true ||
+                        tab.contentFilters?.any { it.contains("videos", ignoreCase = true) } == true ||
+                        tab.id.contains("videos", ignoreCase = true)
+                } ?: throw e
+                youtubeService.getChannelTabExtractor(videosTab).apply { fetchPage() }
             }
-            .take(maxVideos)
-            .map { item -> extractVideoFeedItem(item, canonicalId) }
+            val page = extractor.initialPage
+            ChannelVideosPage(
+                items = page?.items.orEmpty().filterIsInstance<StreamInfoItem>()
+                    .filter(::isFeedVideo)
+                    .map { extractVideoFeedItem(it, canonicalId) },
+                canonicalChannelId = canonicalId,
+                tabExtractor = extractor,
+                nextPage = page?.takeIf { it.hasNextPage() }?.nextPage,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ChannelVideosPage(
+                items = emptyList(),
+                canonicalChannelId = canonicalId,
+                tabExtractor = null,
+                nextPage = null,
+                error = e.message ?: "Failed to load channel videos",
+            )
+        }
+    }
+
+    suspend fun fetchNextChannelVideosPage(
+        tabExtractor: ChannelTabExtractor,
+        page: Page,
+        canonicalChannelId: String,
+    ): ChannelVideosPage = withContext(Dispatchers.IO) {
+        try {
+            val next = tabExtractor.getPage(page)
+            ChannelVideosPage(
+                items = next?.items.orEmpty().filterIsInstance<StreamInfoItem>()
+                    .filter(::isFeedVideo)
+                    .map { extractVideoFeedItem(it, canonicalChannelId) },
+                canonicalChannelId = canonicalChannelId,
+                tabExtractor = tabExtractor,
+                nextPage = next?.takeIf { it.hasNextPage() }?.nextPage,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ChannelVideosPage(
+                items = emptyList(),
+                canonicalChannelId = canonicalChannelId,
+                tabExtractor = tabExtractor,
+                nextPage = page,
+                error = e.message ?: "Failed to load channel videos",
+            )
+        }
+    }
+
+    private fun isFeedVideo(item: StreamInfoItem): Boolean {
+        val isShort = try {
+            item.isShortFormContent
+        } catch (_: Throwable) {
+            false
+        } || item.url.contains("/shorts/", ignoreCase = true)
+        val isLive = try {
+            val type = item.streamType
+            type == StreamType.LIVE_STREAM ||
+                type == StreamType.AUDIO_LIVE_STREAM ||
+                type.name.contains("LIVE", ignoreCase = true) ||
+                type.name.contains("SHORT", ignoreCase = true)
+        } catch (_: Throwable) {
+            false
+        }
+        return !isShort && !isLive
     }
 
     /**
