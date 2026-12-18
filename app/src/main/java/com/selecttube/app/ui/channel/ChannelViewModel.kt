@@ -7,8 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
 import com.selecttube.app.data.db.ChannelEntity
+import com.selecttube.app.data.db.CategoryEntity
 import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.repository.ChannelRepository
+import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
 import com.selecttube.app.data.youtube.ResolvedChannel
 import com.selecttube.app.data.youtube.ResolvedPlaylist
@@ -61,6 +63,10 @@ data class ChannelUiState(
     val isAllowed: Boolean = false,
     val isActive: Boolean = false,
     val remainingCountdown: String? = null,
+    val categoryId: String? = null,
+    val categories: List<CategoryEntity> = emptyList(),
+    val categorisationEnabled: Boolean = false,
+    val appMode: AppMode = AppMode.ADULT,
     // Password dialog state
     val showPasswordDialog: Boolean = false,
     val isFirstTimePasswordSetup: Boolean = false,
@@ -77,6 +83,7 @@ class ChannelViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val youTubeRepository: YouTubeRepository,
     private val channelRepository: ChannelRepository,
+    private val categoryRepository: CategoryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
 ) : ViewModel() {
 
@@ -150,6 +157,21 @@ class ChannelViewModel @Inject constructor(
     init {
         observeChannelCurationStatus()
         observeParentalControls()
+        viewModelScope.launch {
+            categoryRepository.categories.collect { categories ->
+                _uiState.update { it.copy(categories = categories) }
+            }
+        }
+        viewModelScope.launch {
+            categoryRepository.categorisationEnabled.collect { enabled ->
+                _uiState.update { it.copy(categorisationEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            channelRepository.appMode.collect { mode ->
+                _uiState.update { it.copy(appMode = mode) }
+            }
+        }
         loadChannelProfile(isRefresh = false)
     }
 
@@ -245,14 +267,16 @@ class ChannelViewModel @Inject constructor(
                     }
                 } else null
 
-                Triple(isAllowed, isActive, countdown)
-            }.collect { (isAllowed, isActive, countdown) ->
+                Triple(isAllowed, isActive, countdown) to matching?.categoryId
+            }.collect { (curation, categoryId) ->
+                val (isAllowed, isActive, countdown) = curation
                 val wasActive = _uiState.value.isActive
                 _uiState.update {
                     it.copy(
                         isAllowed = isAllowed,
                         isActive = isActive,
                         remainingCountdown = countdown,
+                        categoryId = categoryId,
                     )
                 }
 
@@ -261,7 +285,14 @@ class ChannelViewModel @Inject constructor(
                     loadCategoryVideos(_uiState.value.selectedCategory, isRefresh = false)
                 }
             }
+
         }
+    }
+
+    fun assignCategory(categoryId: String?) {
+        if (!_uiState.value.isAllowed || _uiState.value.appMode != AppMode.ADULT) return
+        val channelId = _uiState.value.channel?.channelId ?: channelIdParam
+        viewModelScope.launch { categoryRepository.assignChannel(channelId, categoryId) }
     }
 
     fun loadChannelProfile(isRefresh: Boolean) {

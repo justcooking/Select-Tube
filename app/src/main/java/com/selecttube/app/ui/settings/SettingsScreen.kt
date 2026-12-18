@@ -101,6 +101,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onAddChannel: () -> Unit,
     onAddPlaylist: () -> Unit = {},
+    onManageCategories: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -335,6 +336,8 @@ fun SettingsScreen(
                     onToggleShorts = { viewModel.setParentalShortsDisabled(it) },
                     onToggleDailyLimit = { viewModel.setParentalDailyLimitMinutes(if (it) 60 else 0) },
                     onToggleBedtime = { viewModel.setParentalBedtimeEnabled(it) },
+                    onToggleCategorisation = viewModel::setCategorisationEnabled,
+                    onManageCategories = onManageCategories,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -714,6 +717,8 @@ private fun ModeSection(
     onToggleShorts: (Boolean) -> Unit,
     onToggleDailyLimit: (Boolean) -> Unit,
     onToggleBedtime: (Boolean) -> Unit,
+    onToggleCategorisation: (Boolean) -> Unit,
+    onManageCategories: () -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -820,6 +825,23 @@ private fun ModeSection(
                     Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Switch to Adult Mode")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            ControlToggleItem(
+                icon = Icons.Default.VideoLibrary,
+                title = "Channel Categorisation",
+                subtitle = "Filter the feed by your channel categories",
+                checked = uiState.categorisationEnabled,
+                onCheckedChange = onToggleCategorisation,
+            )
+            if (uiState.categorisationEnabled) {
+                TextButton(
+                    onClick = onManageCategories,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Manage Categories")
                 }
             }
         }

@@ -101,23 +101,23 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
             }
+        }
 
-            val MIGRATION_4_5 = object : Migration(4, 5) {
-                override fun migrate(db: SupportSQLiteDatabase) {
-                    db.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS `categories` (
-                            `id` TEXT NOT NULL,
-                            `name` TEXT NOT NULL,
-                            `parentId` TEXT,
-                            `sortOrder` INTEGER NOT NULL,
-                            `createdAt` INTEGER NOT NULL,
-                            PRIMARY KEY(`id`)
-                        )
-                        """.trimIndent()
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `categories` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `parentId` TEXT,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
                     )
-                    db.execSQL("ALTER TABLE `channels` ADD COLUMN `categoryId` TEXT DEFAULT NULL")
-                }
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `channels` ADD COLUMN `categoryId` TEXT DEFAULT NULL")
             }
         }
     }

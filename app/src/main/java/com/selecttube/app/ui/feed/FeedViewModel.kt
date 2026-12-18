@@ -3,9 +3,11 @@ package com.selecttube.app.ui.feed
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistWithCount
+import com.selecttube.app.data.db.CategoryEntity
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
+import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
 import com.selecttube.app.data.repository.WatchHistoryRepository
 import com.selecttube.app.data.update.AppReleaseInfo
@@ -51,11 +53,18 @@ data class FeedUiState(
     val playlists: List<PlaylistItemUiState> = emptyList(),
     val channelErrors: Map<String, String> = emptyMap(),
     val hasActiveChannels: Boolean = false,
+    val activeChannels: List<Channel> = emptyList(),
+    val categories: List<CategoryEntity> = emptyList(),
+    val categorisationEnabled: Boolean = false,
+    val selectedCategoryId: String? = null,
+    val visibleChannelIds: Set<String> = emptySet(),
+    val appMode: AppMode = AppMode.ADULT,
 )
 
 @HiltViewModel
 class FeedViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
+    private val categoryRepository: CategoryRepository,
     private val youTubeRepository: YouTubeRepository,
     private val appUpdateManager: AppUpdateManager,
     private val watchHistoryRepository: WatchHistoryRepository,
@@ -94,11 +103,43 @@ class FeedViewModel @Inject constructor(
             combine(channelRepository.channels, ticker) { channels, now ->
                 channels.filter { it.activationTimestamp == null || now >= it.activationTimestamp }
             }
-                .distinctUntilChanged { old, new ->
-                    old.map { it.channelId } == new.map { it.channelId }
-                }
+                .distinctUntilChanged()
                 .collect { activeList ->
                     onActiveChannelsChanged(activeList)
+                }
+        }
+
+        viewModelScope.launch {
+            channelRepository.appMode.collect { mode ->
+                _uiState.update { it.copy(appMode = mode) }
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                categoryRepository.categories,
+                categoryRepository.categorisationEnabled,
+                categoryRepository.selectedCategoryId,
+            ) { categories, enabled, selectedId -> Triple(categories, enabled, selectedId) }
+                .collect { (categories, enabled, selectedId) ->
+                    val validSelection = selectedId == null ||
+                        selectedId == CategoryRepository.UNCATEGORISED_CATEGORY_ID ||
+                        categories.any { it.id == selectedId }
+                    if (!validSelection) categoryRepository.setSelectedCategoryId(null)
+                    val visibleIds = getVisibleChannelIds(
+                        categories = categories,
+                        enabled = enabled,
+                        selectedCategoryId = if (validSelection) selectedId else null,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            categories = categories,
+                            categorisationEnabled = enabled,
+                            selectedCategoryId = if (validSelection) selectedId else null,
+                            videos = getMergedSortedVideos(visibleIds),
+                            visibleChannelIds = visibleIds,
+                        )
+                    }
                 }
         }
 
@@ -191,6 +232,8 @@ class FeedViewModel @Inject constructor(
                     videos = emptyList(),
                     channelErrors = emptyMap(),
                     hasActiveChannels = false,
+                    activeChannels = emptyList(),
+                    visibleChannelIds = emptySet(),
                 )
             }
             return
@@ -199,8 +242,10 @@ class FeedViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 hasActiveChannels = true,
+                activeChannels = activeList,
                 videos = getMergedSortedVideos(),
                 channelErrors = getErrorDisplayMap(),
+                visibleChannelIds = getVisibleChannelIds(),
             )
         }
 
@@ -262,16 +307,35 @@ class FeedViewModel @Inject constructor(
     }
 
     private fun getMergedSortedVideos(): List<VideoFeedItem> {
-        val activeIds = activeChannelsList.map { it.channelId }.toSet()
+        return getMergedSortedVideos(getVisibleChannelIds())
+    }
+
+    private fun getMergedSortedVideos(visibleIds: Set<String>): List<VideoFeedItem> {
         val all = mutableListOf<VideoFeedItem>()
         synchronized(channelVideosMap) {
             for ((id, videos) in channelVideosMap) {
-                if (id in activeIds) {
+                if (id in visibleIds) {
                     all.addAll(videos)
                 }
             }
         }
         return all.sortedByDescending { it.uploadTimestamp }
+    }
+
+    private fun getVisibleChannelIds(
+        categories: List<CategoryEntity> = _uiState.value.categories,
+        enabled: Boolean = _uiState.value.categorisationEnabled,
+        selectedCategoryId: String? = _uiState.value.selectedCategoryId,
+    ): Set<String> =
+        filterChannelsForCategory(
+            channels = activeChannelsList,
+            categories = categories,
+            categorisationEnabled = enabled,
+            selectedCategoryId = selectedCategoryId,
+        ).map { it.channelId }.toSet()
+
+    fun selectCategory(categoryId: String?) {
+        viewModelScope.launch { categoryRepository.setSelectedCategoryId(categoryId) }
     }
 
     private fun getErrorDisplayMap(): Map<String, String> {

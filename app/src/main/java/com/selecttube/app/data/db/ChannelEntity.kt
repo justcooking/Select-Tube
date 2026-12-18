@@ -1,6 +1,7 @@
 package com.selecttube.app.data.db
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
 /**
@@ -24,5 +25,5 @@ data class ChannelEntity(
     val activationTimestamp: Long?,
     /** When the user submitted the add request. */
     val addedAt: Long,
-    val categoryId: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val categoryId: String? = null,
 )

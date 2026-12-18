@@ -4,6 +4,7 @@ sealed class Screen(val route: String) {
     data object Onboarding : Screen("onboarding")
     data object Feed       : Screen("feed")
     data object Settings   : Screen("settings")
+    data object CategoryManager : Screen("category_manager")
     data object Search     : Screen("search")
     data object AddChannel : Screen("add_channel")
     data object Player     : Screen("player")

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
 import com.selecttube.app.data.db.ChannelEntity
+import com.selecttube.app.data.db.CategoryEntity
 import com.selecttube.app.data.preferences.AppMode
+import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.youtube.ChannelNotFoundException
 import com.selecttube.app.data.youtube.ResolvedChannel
@@ -14,6 +16,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -31,6 +34,9 @@ data class StagedChannel(
 
 data class AddChannelUiState(
     val appMode: AppMode = AppMode.ADULT,
+    val categories: List<CategoryEntity> = emptyList(),
+    val categorisationEnabled: Boolean = false,
+    val selectedCategoryId: String? = null,
     val isFirstBatch: Boolean = true,
     val hasPassword: Boolean = false,
     val selectedTab: AddChannelTab = AddChannelTab.SEARCH,
@@ -54,6 +60,7 @@ data class AddChannelUiState(
 @HiltViewModel
 class AddChannelViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
+    private val categoryRepository: CategoryRepository,
     private val youTubeRepository: YouTubeRepository,
 ) : ViewModel() {
 
@@ -62,6 +69,20 @@ class AddChannelViewModel @Inject constructor(
 
     init {
         loadSetupState()
+        viewModelScope.launch {
+            combine(categoryRepository.categories, categoryRepository.categorisationEnabled) { categories, enabled ->
+                categories to enabled
+            }.collect { (categories, enabled) ->
+                _uiState.update { state ->
+                    state.copy(
+                        categories = categories,
+                        categorisationEnabled = enabled,
+                        selectedCategoryId = state.selectedCategoryId
+                            ?.takeIf { id -> categories.any { it.id == id } },
+                    )
+                }
+            }
+        }
     }
 
     private fun loadSetupState() {
@@ -97,6 +118,10 @@ class AddChannelViewModel @Inject constructor(
 
     fun onConfirmPasswordInputChange(confirm: String) {
         _uiState.update { it.copy(confirmPasswordInput = confirm, errorMessage = null) }
+    }
+
+    fun onCategorySelected(categoryId: String?) {
+        _uiState.update { it.copy(selectedCategoryId = categoryId) }
     }
 
     fun searchChannels() {
@@ -224,6 +249,7 @@ class AddChannelViewModel @Inject constructor(
                         thumbnailUrl = item.thumbnailUrl,
                         activationTimestamp = activationTime,
                         addedAt = now,
+                        categoryId = if (state.categorisationEnabled) state.selectedCategoryId else null,
                     )
                 }
                 channelRepository.addChannels(entities)
@@ -283,6 +309,7 @@ class AddChannelViewModel @Inject constructor(
                         thumbnailUrl = item.thumbnailUrl,
                         activationTimestamp = activationTime,
                         addedAt = now,
+                        categoryId = null,
                     )
                 }
                 channelRepository.addChannels(entities)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.0
+- Added optional two-level channel categorisation with a feed header mode switcher and category bottom sheet.
+- Added category management in Settings, including subcategories and channel assignment.
+- Added quick category assignment when adding a channel and from channel pages.
+
 ## v1.0.17
 - Fixed background queue transitions stalling by keeping the playback service alive and disabling the video renderer while the app is backgrounded
 
