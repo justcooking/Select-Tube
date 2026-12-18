@@ -290,7 +290,11 @@ class ChannelViewModel @Inject constructor(
     }
 
     fun assignCategory(categoryId: String?) {
-        if (!_uiState.value.isAllowed || _uiState.value.appMode != AppMode.ADULT) return
+        if (
+            !_uiState.value.isAllowed ||
+            !_uiState.value.categorisationEnabled ||
+            _uiState.value.appMode != AppMode.ADULT
+        ) return
         val channelId = _uiState.value.channel?.channelId ?: channelIdParam
         viewModelScope.launch { categoryRepository.assignChannel(channelId, categoryId) }
     }
