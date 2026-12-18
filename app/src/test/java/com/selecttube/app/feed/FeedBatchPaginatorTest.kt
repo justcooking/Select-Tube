@@ -1,6 +1,7 @@
 package com.selecttube.app.feed
 
 import com.selecttube.app.data.youtube.VideoFeedItem
+import com.selecttube.app.ui.feed.FeedBatchPaginator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

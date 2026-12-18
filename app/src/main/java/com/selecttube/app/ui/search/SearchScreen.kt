@@ -430,7 +430,7 @@ fun SearchScreen(
                             }
 
                             items(state.results, key = { it.videoId }) { video ->
-                                val target = remember(video) {
+                                val target = remember(video, watchProgress[video.videoId]) {
                                     VideoActionTarget(
                                         videoId = video.videoId.ifBlank { video.url },
                                         title = video.title,
@@ -438,6 +438,7 @@ fun SearchScreen(
                                         channelId = video.channelId.orEmpty(),
                                         thumbnailUrl = video.thumbnailUrl,
                                         durationSeconds = video.durationSeconds,
+                                        resumePositionMs = watchProgress[video.videoId]?.resumePositionMs ?: 0L,
                                     )
                                 }
                                 SearchResultCard(

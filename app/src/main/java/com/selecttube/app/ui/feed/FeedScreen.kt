@@ -188,17 +188,17 @@ fun FeedScreen(
     LaunchedEffect(
         selectedFeedTab,
         state.videos.size,
-        state.isLoading,
-        state.isLoadingMore,
         state.isFeedExhausted,
+        state.hasActiveChannels,
     ) {
-        if (selectedFeedTab != 0 || state.isLoading || state.isLoadingMore || state.isFeedExhausted) return@LaunchedEffect
+        if (selectedFeedTab != 0 || !state.hasActiveChannels || state.isFeedExhausted || state.isLoading) return@LaunchedEffect
         snapshotFlow {
             val layout = feedGridState.layoutInfo
             val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
-            layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - 6
+            val totalItems = layout.totalItemsCount
+            (totalItems > 0 && lastVisible >= totalItems - 6) to totalItems
         }.distinctUntilChanged().collect { nearBottom ->
-            if (nearBottom) viewModel.loadMoreFeed()
+            if (nearBottom.first) viewModel.loadMoreFeed()
         }
     }
 
@@ -580,7 +580,7 @@ fun FeedScreen(
                                                         contentType = { "video_item" },
                                                     ) { video ->
                                                         val videoKey = video.videoId.ifBlank { video.url }
-                                                        val target = remember(video) {
+                                                        val target = remember(video, watchProgressMap[videoKey]) {
                                                             VideoActionTarget(
                                                                 videoId         = videoKey,
                                                                 title           = video.title,
@@ -588,6 +588,7 @@ fun FeedScreen(
                                                                 channelId       = video.channelId.orEmpty(),
                                                                 thumbnailUrl    = video.thumbnailUrl,
                                                                 durationSeconds = video.durationSeconds,
+                                                                resumePositionMs = watchProgressMap[videoKey]?.resumePositionMs ?: 0L,
                                                             )
                                                         }
                                                         VideoItemCard(

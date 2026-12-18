@@ -935,7 +935,7 @@ fun ChannelScreen(
 
                                             items(state.videos, key = { it.videoId.ifBlank { it.url } }) { video ->
                                                 val videoKey = video.videoId.ifBlank { video.url }
-                                                val target = remember(video) {
+                                                val target = remember(video, watchProgress[videoKey]) {
                                                     VideoActionTarget(
                                                         videoId = videoKey,
                                                         title = video.title,
@@ -943,6 +943,7 @@ fun ChannelScreen(
                                                         channelId = video.channelId.orEmpty(),
                                                         thumbnailUrl = video.thumbnailUrl,
                                                         durationSeconds = video.durationSeconds,
+                                                        resumePositionMs = watchProgress[videoKey]?.resumePositionMs ?: 0L,
                                                     )
                                                 }
                                                 ChannelWidescreenVideoItem(

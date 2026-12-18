@@ -174,6 +174,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -186,6 +187,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -245,6 +247,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -257,6 +260,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -344,6 +348,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -356,6 +361,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )
@@ -438,6 +444,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = true,
                             )
@@ -450,6 +457,7 @@ fun AppNavigation(
                                     channelName = target.channelName,
                                     thumbnailUrl = target.thumbnailUrl,
                                     durationSeconds = target.durationSeconds,
+                                    startPositionMs = target.resumePositionMs,
                                 ),
                                 playNext = false,
                             )

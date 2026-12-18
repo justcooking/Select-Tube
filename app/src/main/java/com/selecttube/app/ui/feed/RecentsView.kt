@@ -212,6 +212,7 @@ private fun RecentsItem(
             channelId       = item.channelId,
             thumbnailUrl    = item.thumbnailUrl,
             durationSeconds = item.durationSeconds,
+            resumePositionMs = watchProgress.resumePositionMs,
         )
     }
 

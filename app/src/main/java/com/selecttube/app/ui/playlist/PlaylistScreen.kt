@@ -326,7 +326,7 @@ fun PlaylistScreen(
                             }
 
                             itemsIndexed(state.videos, key = { _, v -> v.videoId }) { index, video ->
-                                val target = remember(video) {
+                                val target = remember(video, watchProgress[video.videoId.ifBlank { video.url }]) {
                                     VideoActionTarget(
                                         videoId = video.videoId.ifBlank { video.url },
                                         title = video.title,
@@ -334,6 +334,8 @@ fun PlaylistScreen(
                                         channelId = video.channelId.orEmpty(),
                                         thumbnailUrl = video.thumbnailUrl,
                                         durationSeconds = video.durationSeconds,
+                                        resumePositionMs = watchProgress[video.videoId.ifBlank { video.url }]
+                                            ?.resumePositionMs ?: 0L,
                                     )
                                 }
                                 PlaylistTrackItem(

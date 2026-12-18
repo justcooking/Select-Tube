@@ -56,6 +56,7 @@ data class VideoActionTarget(
     val channelId: String = "",
     val thumbnailUrl: String?,
     val durationSeconds: Long = 0L,
+    val resumePositionMs: Long = 0L,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
