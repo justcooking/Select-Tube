@@ -131,6 +131,16 @@ val Typography = Typography(
  * Editorial & hardware-telemetry text styles outside the standard M3 slots.
  */
 object SelectTubeTextStyles {
+    /** Compact UI label for category and menu text. */
+    val Label = TextStyle(
+        fontFamily          = FontFamily.Inter,
+        fontWeight          = FontWeight.Medium,
+        fontSize            = 12.sp,
+        lineHeight          = 16.sp,
+        letterSpacing       = 0.1.sp,
+        fontFeatureSettings = "tnum",
+    )
+
     /** Quiet tracked-out uppercase feed/section divider: `TODAY · 3 NEW`. */
     val SectionHeader = TextStyle(
         fontFamily          = FontFamily.Mono,
