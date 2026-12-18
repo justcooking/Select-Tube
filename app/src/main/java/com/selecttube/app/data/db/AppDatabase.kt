@@ -8,16 +8,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         ChannelEntity::class,
+        CategoryEntity::class,
         PlaylistEntity::class,
         WatchHistoryEntity::class,
         LocalPlaylistEntity::class,
         LocalPlaylistVideoEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun channelDao(): ChannelDao
+    abstract fun categoryDao(): CategoryDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun localPlaylistDao(): LocalPlaylistDao
@@ -98,6 +100,24 @@ abstract class AppDatabase : RoomDatabase() {
                     ON `local_playlist_videos` (`playlistId`, `position`)
                     """.trimIndent()
                 )
+            }
+
+            val MIGRATION_4_5 = object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `categories` (
+                            `id` TEXT NOT NULL,
+                            `name` TEXT NOT NULL,
+                            `parentId` TEXT,
+                            `sortOrder` INTEGER NOT NULL,
+                            `createdAt` INTEGER NOT NULL,
+                            PRIMARY KEY(`id`)
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("ALTER TABLE `channels` ADD COLUMN `categoryId` TEXT DEFAULT NULL")
+                }
             }
         }
     }

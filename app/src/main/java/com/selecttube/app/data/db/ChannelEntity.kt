@@ -24,4 +24,5 @@ data class ChannelEntity(
     val activationTimestamp: Long?,
     /** When the user submitted the add request. */
     val addedAt: Long,
+    val categoryId: String? = null,
 )

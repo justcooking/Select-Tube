@@ -47,6 +47,8 @@ class AppPreferences @Inject constructor(
         val KEY_PARENTAL_BEDTIME_ENABLED = booleanPreferencesKey("parental_bedtime_enabled")
         val KEY_PARENTAL_BEDTIME_START_HOUR = intPreferencesKey("parental_bedtime_start_hour")
         val KEY_PARENTAL_BEDTIME_END_HOUR = intPreferencesKey("parental_bedtime_end_hour")
+        val KEY_CATEGORISATION_ENABLED = booleanPreferencesKey("categorisation_enabled")
+        val KEY_SELECTED_CATEGORY_ID = stringPreferencesKey("selected_category_id")
     }
 
     /** Emits whether initial onboarding/mode setup has been completed. */
@@ -74,6 +76,23 @@ class AppPreferences @Inject constructor(
 
     suspend fun setAppMode(mode: AppMode) {
         context.dataStore.edit { it[KEY_APP_MODE] = mode.name }
+    }
+
+    val categorisationEnabled: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[KEY_CATEGORISATION_ENABLED] ?: false }
+
+    suspend fun setCategorisationEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_CATEGORISATION_ENABLED] = enabled }
+    }
+
+    val selectedCategoryId: Flow<String?> = context.dataStore.data
+        .map { prefs -> prefs[KEY_SELECTED_CATEGORY_ID] }
+
+    suspend fun setSelectedCategoryId(categoryId: String?) {
+        context.dataStore.edit {
+            if (categoryId == null) it.remove(KEY_SELECTED_CATEGORY_ID)
+            else it[KEY_SELECTED_CATEGORY_ID] = categoryId
+        }
     }
 
     /** Emits the stored BCrypt hash, or null if no password has been set yet. */
