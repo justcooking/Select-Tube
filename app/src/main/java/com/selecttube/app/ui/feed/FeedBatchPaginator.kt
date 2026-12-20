@@ -16,12 +16,42 @@ class FeedBatchPaginator(
 
     fun reset(sessionKey: String, channelIds: List<String>) {
         this.sessionKey = sessionKey
-        this.channelIds = channelIds.distinct()
+        this.channelIds = channelIds.distinct().shuffled(random)
         nextChannelIndex = 0
         lastDisplayedChannelId = null
         exhaustedChannels.clear()
         seenVideoIds.clear()
         bufferedVideos.clear()
+    }
+
+    fun selectLatest(
+        items: List<VideoFeedItem>,
+        limit: Int,
+        maxPerChannel: Int,
+    ): List<VideoFeedItem> {
+        if (limit <= 0 || maxPerChannel <= 0) return emptyList()
+
+        val uniqueItems = items.distinctBy { it.videoId }
+            .filter { it.videoId.isNotBlank() }
+            .sortedByDescending { it.uploadTimestamp }
+        val channelCounts = mutableMapOf<String, Int>()
+        return uniqueItems.filter { item ->
+            val count = channelCounts[item.channelId] ?: 0
+            if (count >= maxPerChannel) {
+                false
+            } else {
+                channelCounts[item.channelId] = count + 1
+                true
+            }
+        }.take(limit)
+    }
+
+    fun enqueuePriority(items: List<VideoFeedItem>) {
+        items.forEach { item ->
+            if (item.videoId.isNotBlank() && seenVideoIds.add(item.videoId)) {
+                bufferedVideos.addLast(item)
+            }
+        }
     }
 
     fun nextChannels(limit: Int): List<String> {
@@ -45,7 +75,7 @@ class FeedBatchPaginator(
         val unique = items.filter { item ->
             item.videoId.isNotBlank() && seenVideoIds.add(item.videoId)
         }.shuffled(random).toMutableList()
-        var previousChannel = lastDisplayedChannelId
+        var previousChannel = bufferedVideos.lastOrNull()?.channelId ?: lastDisplayedChannelId
         while (unique.isNotEmpty()) {
             val nextIndex = unique.indexOfFirst { it.channelId != previousChannel }
                 .takeIf { it >= 0 } ?: 0
