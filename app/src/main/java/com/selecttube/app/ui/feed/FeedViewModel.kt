@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabExtractor
@@ -301,7 +303,62 @@ class FeedViewModel @Inject constructor(
                 isFeedExhausted = visibleChannels.isEmpty(),
             )
         }
-        if (visibleChannels.isNotEmpty()) loadMoreFeed(isPullToRefresh)
+        if (visibleChannels.isNotEmpty()) loadInitialFeed(visibleChannels, isPullToRefresh)
+    }
+
+    private fun loadInitialFeed(visibleChannels: List<Channel>, isPullToRefresh: Boolean) {
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                isLoadingMore = true,
+                isRefreshing = isPullToRefresh,
+            )
+        }
+        loadMoreJob = viewModelScope.launch {
+            val pageResults = coroutineScope {
+                val semaphore = Semaphore(INITIAL_FETCH_CONCURRENCY)
+                visibleChannels.map { channel ->
+                    async {
+                        channel.channelId to semaphore.withPermit {
+                            try {
+                                youTubeRepository.fetchInitialChannelVideosPage(channel.channelId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                ChannelVideosPage(
+                                    items = emptyList(),
+                                    canonicalChannelId = channel.channelId,
+                                    tabExtractor = null,
+                                    nextPage = null,
+                                    error = e.message ?: "Failed to load channel videos",
+                                )
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            val pageItems = recordPageResults(pageResults)
+            val priorityLatest = batchPaginator.selectLatest(
+                items = pageItems,
+                limit = LATEST_PRIORITY_SIZE,
+                maxPerChannel = MAX_LATEST_PER_CHANNEL,
+            )
+            batchPaginator.enqueuePriority(priorityLatest)
+            val priorityIds = priorityLatest.mapTo(mutableSetOf()) { it.videoId }
+            batchPaginator.append(pageItems.filterNot { it.videoId in priorityIds })
+            val initialVideos = batchPaginator.takeVideos(FEED_BATCH_SIZE)
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    isRefreshing = false,
+                    videos = it.videos + initialVideos,
+                    channelErrors = getErrorDisplayMap(),
+                    isFeedExhausted = batchPaginator.isExhausted(),
+                )
+            }
+        }
     }
 
     fun loadMoreFeed(isPullToRefresh: Boolean = false) {
@@ -365,25 +422,7 @@ class FeedViewModel @Inject constructor(
                 }.awaitAll()
             }
 
-            val newItems = mutableListOf<VideoFeedItem>()
-            for ((channelId, result) in pageResults) {
-                if (result == null) continue
-                if (result.error != null) {
-                    channelErrorsMap[channelId] = result.error
-                    continue
-                }
-                channelErrorsMap.remove(channelId)
-                val exhausted = result.nextPage == null
-                paginationByChannel[channelId] = ChannelPaginationState(
-                    canonicalChannelId = result.canonicalChannelId,
-                    extractor = result.tabExtractor,
-                    nextPage = result.nextPage,
-                    exhausted = exhausted,
-                )
-                if (exhausted) batchPaginator.markExhausted(channelId)
-                newItems += result.items
-            }
-
+            val newItems = recordPageResults(pageResults)
             batchPaginator.append(newItems)
             val nextVideos = batchPaginator.takeVideos(FEED_BATCH_SIZE)
             _uiState.update {
@@ -399,9 +438,36 @@ class FeedViewModel @Inject constructor(
         }
     }
 
+    private fun recordPageResults(
+        pageResults: List<Pair<String, ChannelVideosPage?>>,
+    ): List<VideoFeedItem> {
+        val items = mutableListOf<VideoFeedItem>()
+        for ((channelId, result) in pageResults) {
+            if (result == null) continue
+            if (result.error != null) {
+                channelErrorsMap[channelId] = result.error
+                continue
+            }
+            channelErrorsMap.remove(channelId)
+            val exhausted = result.nextPage == null
+            paginationByChannel[channelId] = ChannelPaginationState(
+                canonicalChannelId = result.canonicalChannelId,
+                extractor = result.tabExtractor,
+                nextPage = result.nextPage,
+                exhausted = exhausted,
+            )
+            if (exhausted) batchPaginator.markExhausted(channelId)
+            items += result.items
+        }
+        return items
+    }
+
     private companion object {
         const val CHANNELS_PER_WAVE = 3
         const val FEED_BATCH_SIZE = 25
+        const val LATEST_PRIORITY_SIZE = 25
+        const val MAX_LATEST_PER_CHANNEL = 2
+        const val INITIAL_FETCH_CONCURRENCY = 5
     }
 
     private fun getVisibleChannelIds(

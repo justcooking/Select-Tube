@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.1
+- Fixed feed ordering to show the newest uploads across active channels first, followed by an unlimited shuffled feed.
+
 ## v1.2.0
 - Added an unlimited, shuffled feed with paginated channel batches and automatic loading as you scroll.
 - Added reactive watch progress and watched indicators across Feed, Channel, Playlists, Search, and History, with resume playback for partially watched videos.
