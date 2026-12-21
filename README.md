@@ -1,11 +1,11 @@
 # Select Tube
 
-[![Download APK](https://img.shields.io/badge/Download-APK%20(v1.0.16)-161618?style=for-the-badge&logo=android&logoColor=F2F0EB)](https://github.com/justcooking/Select-Tube/releases/download/v1.0.16/SelectTube-v1.0.16.apk)
+[![Download APK](https://img.shields.io/badge/Download-APK%20(v1.3.0)-161618?style=for-the-badge&logo=android&logoColor=F2F0EB)](https://github.com/justcooking/Select-Tube/releases/download/v1.3.0/SelectTube-v1.3.0.apk)
 [![Download Windows](https://img.shields.io/badge/Download-Windows%20Desktop-161618?style=for-the-badge&logo=windows&logoColor=F2F0EB)](https://github.com/justcooking/Select-Tube-Desktop/releases/latest)
 [![Release](https://img.shields.io/github/v/release/justcooking/Select-Tube?style=for-the-badge&color=F2F0EB&labelColor=161618)](https://github.com/justcooking/Select-Tube/releases/latest)
 [![Website](https://img.shields.io/badge/Website-select%20tube-000000?style=for-the-badge&logo=githubpages&logoColor=F2F0EB)](https://justcooking.github.io/Select-Tube/)
 
-> 📲 **[Click here to download SelectTube v1.0.16 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.0.16/SelectTube-v1.0.16.apk)** directly to your Android phone, or visit the **[Select Tube Website](https://justcooking.github.io/Select-Tube/)** (source in [`docs/`](docs/)).
+> 📲 **[Click here to download SelectTube v1.3.0 APK](https://github.com/justcooking/Select-Tube/releases/download/v1.3.0/SelectTube-v1.3.0.apk)** directly to your Android phone, or visit the **[Select Tube Website](https://justcooking.github.io/Select-Tube/)** (source in [`docs/`](docs/)).
 > 💻 **Using Windows?** Get the companion desktop app at **[justcooking/Select-Tube-Desktop](https://github.com/justcooking/Select-Tube-Desktop)** ([latest Windows installer](https://github.com/justcooking/Select-Tube-Desktop/releases/latest)).
 
 A strictly curated, subscription-only YouTube client for Android. Select Tube shows videos **only** from channels and playlists you explicitly approve — everywhere in the app. There are no algorithmic recommendations, no trending pages, no comment rabbit holes, and zero ads.

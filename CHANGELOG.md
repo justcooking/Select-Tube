@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.0
+- Redesigned the bottom dock with a Fluid Glide liquid-glass expanding pill, spring physics, caustic specular highlights, and drag-scrubbing with haptics.
+- Added live Haze backdrop blur on Android 12+ (with frosted glass fallback on older devices).
+
 ## v1.2.1
 - Fixed feed ordering to show the newest uploads across active channels first, followed by an unlimited shuffled feed.
 
