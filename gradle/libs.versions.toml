@@ -18,6 +18,7 @@ okhttp                 = "4.12.0"
 desugarJdkLibs         = "2.1.5"
 media3                 = "1.4.1"
 coil                   = "2.7.0"
+haze                   = "2.3.0"
 junit                  = "4.13.2"
 
 [libraries]
@@ -66,6 +67,8 @@ media3-ui                          = { group = "androidx.media3",        name = 
 media3-session                     = { group = "androidx.media3",        name = "media3-session",              version.ref = "media3" }
 # Coil (image loading)
 coil-compose                       = { group = "io.coil-kt",             name = "coil-compose",                version.ref = "coil" }
+haze                               = { group = "dev.chrisbanes.haze",    name = "haze",                        version.ref = "haze" }
+haze-blur                          = { group = "dev.chrisbanes.haze",    name = "haze-blur",                   version.ref = "haze" }
 # Testing
 junit                              = { group = "junit",                  name = "junit",                       version.ref = "junit" }
 kotlinx-coroutines-test            = { group = "org.jetbrains.kotlinx",  name = "kotlinx-coroutines-test",     version.ref = "coroutines" }

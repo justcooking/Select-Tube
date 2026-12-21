@@ -122,6 +122,10 @@ dependencies {
     // Coil (channel thumbnails)
     implementation(libs.coil.compose)
 
+    // Haze (backdrop blur)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

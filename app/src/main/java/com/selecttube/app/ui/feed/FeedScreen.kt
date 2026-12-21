@@ -93,6 +93,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import coil.compose.AsyncImage
@@ -156,6 +158,7 @@ fun FeedScreen(
 
     val colors = SelectTubeTheme.colors
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val hazeState = rememberHazeState()
 
     val assignedPlaylistIds by produceState<List<String>>(
         initialValue = emptyList(),
@@ -382,7 +385,9 @@ fun FeedScreen(
 
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Scaffold(
-                    modifier       = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    modifier       = Modifier
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .hazeSource(state = hazeState),
                     containerColor = colors.surface0,
                     topBar         = {
                         TopAppBar(
@@ -672,6 +677,7 @@ fun FeedScreen(
                         selectedIndex = selectedFeedTab,
                         onSelect      = { selectedFeedTab = it },
                         modifier      = Modifier.align(Alignment.BottomCenter),
+                        hazeState     = hazeState,
                     )
                 }
             }

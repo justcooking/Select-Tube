@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.common
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -69,8 +70,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import com.selecttube.app.ui.player.LocalPlayerCollapseProgress
 import com.selecttube.app.ui.player.PlayerMorphConstants
+import com.selecttube.app.ui.theme.OledSurface0
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeRadius
@@ -119,6 +126,7 @@ fun FloatingDock(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     if (destinations.isEmpty()) return
 
@@ -198,6 +206,19 @@ fun FloatingDock(
     val shellBorderTop = if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f)
     val shellBorderMid = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.09f)
     val shellBorderBottom = if (isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f)
+    val useBackdropBlur = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val hazeTint = when {
+        isLight -> Color(0xFFF2EFE9).copy(alpha = 0.62f)
+        colors.surface0 == OledSurface0 -> Color(0xFF0A0A0D).copy(alpha = 0.58f)
+        else -> Color(0xFF121216).copy(alpha = 0.56f)
+    }
+    val hazeBlurStyle = remember(hazeTint) {
+        HazeBlurStyle {
+            blurRadius(20.dp)
+            noiseFactor(0.035f)
+            colorEffects(listOf(HazeColorEffect.tint(hazeTint)))
+        }
+    }
 
     val pillBaseFill = if (isLight) Color.Black.copy(alpha = 0.075f) else Color.White.copy(alpha = 0.13f)
     val pillTopGlaze = if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)
@@ -205,6 +226,19 @@ fun FloatingDock(
     val pillRimTop = if (isLight) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.36f)
     val pillRimMid = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
     val pillRimBottom = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f)
+    val bottomGradient = if (useBackdropBlur) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.55f to colors.surface0.copy(alpha = 0.35f),
+            1.0f to colors.surface0.copy(alpha = 0.72f),
+        )
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.45f to colors.surface0.copy(alpha = 0.80f),
+            1.0f to colors.surface0,
+        )
+    }
 
     Box(
         modifier = modifier
@@ -215,13 +249,7 @@ fun FloatingDock(
                 translationY = slideOffsetPx * (1f - slideFraction)
                 alpha = slideFraction
             }
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.Transparent,
-                    0.45f to colors.surface0.copy(alpha = 0.80f),
-                    1.0f to colors.surface0,
-                ),
-            )
+            .background(bottomGradient)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -232,7 +260,17 @@ fun FloatingDock(
                 .height(58.dp)
                 .shadow(elevation = 14.dp, shape = dockShape, clip = false)
                 .clip(dockShape)
-                .background(shellFill)
+                .then(
+                    if (useBackdropBlur) {
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(checkNotNull(hazeState)),
+                            style = hazeBlurStyle,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .background(if (useBackdropBlur) Color.Transparent else shellFill)
                 .background(
                     Brush.verticalGradient(
                         0.0f to shellTopSheen,
