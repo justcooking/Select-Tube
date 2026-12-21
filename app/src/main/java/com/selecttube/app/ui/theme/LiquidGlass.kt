@@ -72,7 +72,7 @@ data class LiquidGlassPalette(
 
 @Composable
 fun rememberLiquidGlassPalette(
-    colors: SelectTubeColors = SelectTubeTheme.colors,
+    colors: SelectTubeExtendedColors = SelectTubeTheme.colors,
 ): LiquidGlassPalette {
     val isLight = colors.isLight
     val isOled = !isLight && colors.surface0 == Color.Black

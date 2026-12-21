@@ -103,9 +103,12 @@ import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.repository.calculateWatchProgress
 import com.selecttube.app.data.youtube.VideoFeedItem
+import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.DockDestination
 import com.selecttube.app.ui.common.FloatingDock
+import com.selecttube.app.ui.common.LiquidGlassChipItem
+import com.selecttube.app.ui.common.LiquidGlassChipRow
 import com.selecttube.app.ui.common.SelectTubeNavRail
 import com.selecttube.app.ui.common.SelectTubeTabRow
 import com.selecttube.app.ui.common.ShimmerVideoCard
@@ -347,6 +350,40 @@ fun FeedScreen(
     }
 
     val totalPlaylistsCount = localPlaylists.size + state.playlists.size
+    val categoryChipItems = remember(state.categories, state.activeChannels, state.categorisationEnabled) {
+        if (!state.categorisationEnabled) {
+            emptyList()
+        } else {
+            buildList {
+                add(LiquidGlassChipItem(id = null, label = "All", badgeCount = state.activeChannels.size))
+                val topLevel = state.categories.filter { it.parentId == null }
+                topLevel.forEach { category ->
+                    val childIds = state.categories
+                        .filter { it.parentId == category.id }
+                        .map { it.id }
+                        .toSet()
+                    val matchingIds = childIds + category.id
+                    add(
+                        LiquidGlassChipItem(
+                            id = category.id,
+                            label = category.name,
+                            badgeCount = state.activeChannels.count { it.categoryId in matchingIds },
+                        ),
+                    )
+                }
+                val uncategorisedCount = state.activeChannels.count { it.categoryId == null }
+                if (uncategorisedCount > 0) {
+                    add(
+                        LiquidGlassChipItem(
+                            id = CategoryRepository.UNCATEGORISED_CATEGORY_ID,
+                            label = "Uncategorised",
+                            badgeCount = uncategorisedCount,
+                        ),
+                    )
+                }
+            }
+        }
+    }
     val dockDestinations = remember(totalPlaylistsCount, watchHistory.size) {
         listOf(
             DockDestination("Feed", Icons.Default.Subscriptions),
@@ -470,11 +507,19 @@ fun FeedScreen(
                     ) { tab ->
                         when (tab) {
                             0 -> {
-                                PullToRefreshBox(
-                                    isRefreshing = state.isRefreshing,
-                                    onRefresh    = { viewModel.refresh() },
-                                    modifier     = Modifier.fillMaxSize(),
-                                ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    if (state.categorisationEnabled && categoryChipItems.isNotEmpty()) {
+                                        LiquidGlassChipRow(
+                                            items = categoryChipItems,
+                                            selectedId = state.selectedCategoryId,
+                                            onSelect = viewModel::selectCategory,
+                                        )
+                                    }
+                                    PullToRefreshBox(
+                                        isRefreshing = state.isRefreshing,
+                                        onRefresh    = { viewModel.refresh() },
+                                        modifier     = Modifier.weight(1f).fillMaxWidth(),
+                                    ) {
                                     when {
                                         state.isLoading && state.videos.isEmpty() -> {
                                             LazyVerticalGrid(
@@ -634,6 +679,7 @@ fun FeedScreen(
                                                 }
                                             }
                                         }
+                                    }
                                     }
                                 }
                             }
