@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.common
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -77,6 +78,11 @@ import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.pressScale
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -103,9 +109,11 @@ private val ExpandTabSpring = spring<Float>(
 )
 
 /**
- * Fluid Glide liquid-glass expanding-pill bottom dock.
+ * Fluid Glide liquid-glass expanding-pill bottom dock with optional live Haze backdrop blur.
  *
  * - Active tab expands smoothly to reveal icon + label; inactive tabs collapse to compact icons.
+ * - Uses real live backdrop blur via Haze (`20.dp` blur + subtle noise grain) on Android 12+
+ *   when [hazeState] is provided, falling back cleanly to frosted glass on Android < 12 or previews.
  * - Draw-phase liquid glass capsule glides via Choreographer-synced 2nd-order spring physics
  *   (60/90/120/144Hz native, zero recompositions during flight) with velocity-coupled
  *   squash-and-stretch and a velocity-reactive caustic specular highlight.
@@ -119,6 +127,7 @@ fun FloatingDock(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     if (destinations.isEmpty()) return
 
@@ -193,7 +202,45 @@ fun FloatingDock(
     }
 
     val isLight = colors.isLight
+    val isOled = !isLight && colors.surface0 == Color.Black
+    val useLiveBlur = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     val shellFill = if (isLight) DockGlassLightFill else DockGlassDarkFill
+    val blurTint = when {
+        isLight -> Color(0xFFF2EFE9).copy(alpha = 0.62f)
+        isOled -> Color(0xFF0A0A0D).copy(alpha = 0.58f)
+        else -> Color(0xFF121216).copy(alpha = 0.56f)
+    }
+    val blurStyle = remember(colors.surface0, blurTint) {
+        HazeBlurStyle {
+            blurRadius(20.dp)
+            noiseFactor(0.035f)
+            backgroundColor(colors.surface0)
+            colorEffects(listOf(HazeColorEffect.tint(blurTint)))
+        }
+    }
+    val dockBackdropModifier = if (useLiveBlur && hazeState != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = blurStyle,
+        )
+    } else {
+        Modifier.background(shellFill)
+    }
+    val bottomFadeBrush = if (useLiveBlur) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.55f to colors.surface0.copy(alpha = 0.35f),
+            1.0f to colors.surface0.copy(alpha = 0.72f),
+        )
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.45f to colors.surface0.copy(alpha = 0.80f),
+            1.0f to colors.surface0,
+        )
+    }
+
     val shellTopSheen = if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
     val shellBorderTop = if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f)
     val shellBorderMid = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.09f)
@@ -215,13 +262,7 @@ fun FloatingDock(
                 translationY = slideOffsetPx * (1f - slideFraction)
                 alpha = slideFraction
             }
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.Transparent,
-                    0.45f to colors.surface0.copy(alpha = 0.80f),
-                    1.0f to colors.surface0,
-                ),
-            )
+            .background(bottomFadeBrush)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -232,7 +273,7 @@ fun FloatingDock(
                 .height(58.dp)
                 .shadow(elevation = 14.dp, shape = dockShape, clip = false)
                 .clip(dockShape)
-                .background(shellFill)
+                .then(dockBackdropModifier)
                 .background(
                     Brush.verticalGradient(
                         0.0f to shellTopSheen,
