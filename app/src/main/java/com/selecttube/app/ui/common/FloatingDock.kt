@@ -78,11 +78,10 @@ import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.pressScale
-import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -212,16 +211,16 @@ fun FloatingDock(
         else -> Color(0xFF121216).copy(alpha = 0.56f)
     }
     val blurStyle = remember(colors.surface0, blurTint) {
-        HazeBlurStyle {
-            blurRadius(20.dp)
-            noiseFactor(0.035f)
-            backgroundColor(colors.surface0)
-            colorEffects(listOf(HazeColorEffect.tint(blurTint)))
-        }
+        HazeStyle(
+            backgroundColor = colors.surface0,
+            tint = HazeTint(blurTint),
+            blurRadius = 20.dp,
+            noiseFactor = 0.035f,
+        )
     }
     val dockBackdropModifier = if (useLiveBlur && hazeState != null) {
-        Modifier.hazeBlur(
-            input = HazeInput.Sources(hazeState),
+        Modifier.hazeEffect(
+            state = hazeState,
             style = blurStyle,
         )
     } else {

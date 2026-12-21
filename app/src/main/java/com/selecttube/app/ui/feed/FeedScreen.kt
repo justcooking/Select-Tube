@@ -122,6 +122,8 @@ import com.selecttube.app.ui.theme.liquidGlass
 import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.tactileClickable
 import com.selecttube.app.ui.update.UpdateDialog
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -356,6 +358,7 @@ fun FeedScreen(
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomNavTotalHeight = 78.dp // 58dp pill + 20dp vertical margins
     val miniPlayerTotalHeight = 74.dp // 64dp capsule + 10dp vertical gap
+    val hazeState = rememberHazeState()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(colors.surface0)) {
         val isWideScreen = maxWidth >= 600.dp
@@ -382,7 +385,9 @@ fun FeedScreen(
 
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Scaffold(
-                    modifier       = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    modifier = Modifier
+                        .hazeSource(state = hazeState)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                     containerColor = colors.surface0,
                     topBar         = {
                         TopAppBar(
@@ -671,6 +676,7 @@ fun FeedScreen(
                         destinations  = dockDestinations,
                         selectedIndex = selectedFeedTab,
                         onSelect      = { selectedFeedTab = it },
+                        hazeState     = hazeState,
                         modifier      = Modifier.align(Alignment.BottomCenter),
                     )
                 }

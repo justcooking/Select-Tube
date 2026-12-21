@@ -122,6 +122,9 @@ dependencies {
     // Coil (channel thumbnails)
     implementation(libs.coil.compose)
 
+    // Haze (live backdrop blur for floating dock)
+    implementation(libs.haze)
+
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
