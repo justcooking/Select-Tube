@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,13 +70,14 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.selecttube.app.ui.player.LocalPlayerCollapseProgress
 import com.selecttube.app.ui.player.PlayerMorphConstants
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
-import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.matteGlass
 import com.selecttube.app.ui.theme.pressScale
@@ -91,11 +94,11 @@ data class DockDestination(
     val badgeCount: Int = 0,
 )
 
-private const val ActiveTabWeight = 1.85f
+private const val ActiveTabWeight = 2.25f
 private const val InactiveTabWeight = 1.0f
 
-private val DockGlassDarkFill = Color(0xD9121216)
-private val DockGlassLightFill = Color(0xE0F2EFE9)
+private val DockGlassDarkFallback = Color(0xCC111114)
+private val DockGlassLightFallback = Color(0xDDF2EFE9)
 
 private val FluidGlideSpring = spring<Float>(
     dampingRatio = 0.72f,
@@ -108,15 +111,16 @@ private val ExpandTabSpring = spring<Float>(
 )
 
 /**
- * Fluid Glide liquid-glass expanding-pill bottom dock with optional live Haze backdrop blur.
+ * Compact centered Fluid Glide liquid-glass expanding-pill bottom dock with Haze live backdrop blur.
  *
- * - Active tab expands smoothly to reveal icon + label; inactive tabs collapse to compact icons.
- * - Uses real live backdrop blur via Haze (`20.dp` blur + subtle noise grain) on Android 12+
- *   when [hazeState] is provided, falling back cleanly to frosted glass on Android < 12 or previews.
+ * - Compact centered capsule (`264.dp` max width, `54.dp` height, full `CircleShape` pill).
+ * - Active tab expands smoothly (`2.25f` weight) to show icon + tight sans-serif label;
+ *   inactive tabs collapse to compact icons (`1.0f` weight).
+ * - Uses real live backdrop blur via Haze (`22.dp` blur + subtle noise grain) on Android 12+
+ *   when [hazeState] is provided, falling back cleanly to smoked glass on Android < 12 or previews.
  * - Draw-phase liquid glass capsule glides via Choreographer-synced 2nd-order spring physics
  *   (60/90/120/144Hz native, zero recompositions during flight) with velocity-coupled
- *   squash-and-stretch and a velocity-reactive caustic specular highlight.
- * - Supports both instant taps and continuous horizontal drag-scrubbing with haptic detents.
+ *   squash-and-stretch and a razor-thin top-edge specular caustic glint.
  * - Syncs vertically with the player morph (`p = 0.45f..1f`, translating from `+90.dp` to `0f`)
  *   purely inside `Modifier.graphicsLayer`.
  */
@@ -137,7 +141,7 @@ fun FloatingDock(
     val collapseProgressState = LocalPlayerCollapseProgress.current
     val slideOffsetPx = with(density) { PlayerMorphConstants.BottomNavSlideOffset.toPx() }
     val gapPx = with(density) { 4.dp.toPx() }
-    val dockShape = RoundedCornerShape(SelectTubeRadius.Dock)
+    val dockShape = CircleShape
 
     val safeSelected = selectedIndex.coerceIn(0, destinations.lastIndex)
     var scrubIndex by remember { mutableIntStateOf(-1) }
@@ -204,18 +208,18 @@ fun FloatingDock(
     val isOled = !isLight && colors.surface0 == Color.Black
     val useLiveBlur = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    val shellFill = if (isLight) DockGlassLightFill else DockGlassDarkFill
+    val shellFallback = if (isLight) DockGlassLightFallback else DockGlassDarkFallback
     val blurTint = when {
-        isLight -> Color(0xFFF2EFE9).copy(alpha = 0.62f)
-        isOled -> Color(0xFF0A0A0D).copy(alpha = 0.58f)
-        else -> Color(0xFF121216).copy(alpha = 0.56f)
+        isLight -> Color(0xFFF4F1EB).copy(alpha = 0.62f)
+        isOled -> Color(0xFF0A0A0D).copy(alpha = 0.54f)
+        else -> Color(0xFF141418).copy(alpha = 0.50f)
     }
     val blurStyle = remember(colors.surface0, blurTint) {
         HazeStyle(
             backgroundColor = colors.surface0,
             tint = HazeTint(blurTint),
-            blurRadius = 20.dp,
-            noiseFactor = 0.035f,
+            blurRadius = 22.dp,
+            noiseFactor = 0.03f,
         )
     }
     val dockBackdropModifier = if (useLiveBlur && hazeState != null) {
@@ -224,33 +228,45 @@ fun FloatingDock(
             style = blurStyle,
         )
     } else {
-        Modifier.background(shellFill)
+        Modifier.background(shellFallback)
     }
+
+    // Keep bottom scrim ultra-light when live blur is active so content refracts cleanly
     val bottomFadeBrush = if (useLiveBlur) {
         Brush.verticalGradient(
             0.0f to Color.Transparent,
-            0.55f to colors.surface0.copy(alpha = 0.35f),
-            1.0f to colors.surface0.copy(alpha = 0.72f),
+            0.65f to colors.surface0.copy(alpha = 0.14f),
+            1.0f to colors.surface0.copy(alpha = 0.36f),
         )
     } else {
         Brush.verticalGradient(
             0.0f to Color.Transparent,
-            0.45f to colors.surface0.copy(alpha = 0.80f),
-            1.0f to colors.surface0,
+            0.55f to colors.surface0.copy(alpha = 0.55f),
+            1.0f to colors.surface0.copy(alpha = 0.88f),
         )
     }
 
-    val shellTopSheen = if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
-    val shellBorderTop = if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.28f)
-    val shellBorderMid = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.09f)
-    val shellBorderBottom = if (isLight) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f)
+    // Outer glass shell tokens — subtle optical bevel, no heavy gray band
+    val shellTopSheen = if (isLight) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.045f)
+    val shellBorderTop = if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f)
+    val shellBorderMid = if (isLight) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.07f)
+    val shellBorderBottom = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.03f)
 
-    val pillBaseFill = if (isLight) Color.Black.copy(alpha = 0.075f) else Color.White.copy(alpha = 0.13f)
-    val pillTopGlaze = if (isLight) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)
-    val pillCausticColor = if (isLight) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.34f)
-    val pillRimTop = if (isLight) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.36f)
-    val pillRimMid = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
-    val pillRimBottom = if (isLight) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f)
+    // Inner liquid glass capsule tokens — dark clear lens, crisp specular rim, razor-thin top glint
+    val pillFillTop = if (isLight) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.115f)
+    val pillFillBottom = if (isLight) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.035f)
+    val pillRimTop = if (isLight) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.28f)
+    val pillRimMid = if (isLight) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.08f)
+    val pillRimBottom = if (isLight) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f)
+    val pillSpecularLine = if (isLight) Color.White.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.48f)
+    val pillMotionGlow = if (isLight) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.10f)
+
+    val labelTextStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 12.5.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.sp,
+    )
 
     Box(
         modifier = modifier
@@ -268,19 +284,26 @@ fun FloatingDock(
     ) {
         Box(
             modifier = Modifier
+                .widthIn(max = 264.dp)
                 .fillMaxWidth()
-                .height(58.dp)
-                .shadow(elevation = 14.dp, shape = dockShape, clip = false)
+                .height(54.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.55f),
+                )
                 .clip(dockShape)
                 .then(dockBackdropModifier)
                 .background(
                     Brush.verticalGradient(
                         0.0f to shellTopSheen,
-                        0.45f to Color.Transparent,
+                        0.28f to Color.Transparent,
                     ),
                 )
                 .border(
-                    width = 0.85.dp,
+                    width = 0.75.dp,
                     brush = Brush.verticalGradient(
                         0.0f to shellBorderTop,
                         0.5f to shellBorderMid,
@@ -288,7 +311,7 @@ fun FloatingDock(
                     ),
                     shape = dockShape,
                 )
-                .padding(horizontal = 5.dp, vertical = 5.dp),
+                .padding(5.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -390,32 +413,23 @@ fun FloatingDock(
                         val speed = abs(velocity)
                         val stretchX = (1f + (speed / 3600f).coerceIn(0f, 0.14f)) * pressScale
                         val squashY = (1f - (speed / 7200f).coerceIn(0f, 0.06f)) * pressScale
+                        val motionIntensity = (speed / 1800f).coerceIn(0f, 1f)
 
                         val radiusPx = size.height * 0.5f
                         val corner = CornerRadius(radiusPx, radiusPx)
                         val pillSize = Size(width, size.height)
                         val topLeft = Offset(left, 0f)
                         val pivot = Offset(left + width * 0.5f, size.height * 0.5f)
-                        val glintShift = (velocity / 2600f).coerceIn(-0.42f, 0.42f)
-                        val causticCenter = Offset(
-                            x = left + width * (0.5f + glintShift),
-                            y = size.height * 0.12f,
-                        )
+                        val glintShift = (velocity / 2600f).coerceIn(-0.35f, 0.35f)
 
                         withTransform({
                             scale(scaleX = stretchX, scaleY = squashY, pivot = pivot)
                         }) {
-                            drawRoundRect(
-                                color = pillBaseFill,
-                                topLeft = topLeft,
-                                size = pillSize,
-                                cornerRadius = corner,
-                            )
-
+                            // Translucent smoked-glass lens fill
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
-                                    0.0f to pillTopGlaze,
-                                    0.55f to Color.Transparent,
+                                    0.0f to pillFillTop,
+                                    1.0f to pillFillBottom,
                                     startY = 0f,
                                     endY = size.height,
                                 ),
@@ -424,21 +438,32 @@ fun FloatingDock(
                                 cornerRadius = corner,
                             )
 
-                            drawRoundRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(pillCausticColor, Color.Transparent),
-                                    center = causticCenter,
-                                    radius = (width * 0.62f).coerceAtLeast(1f),
-                                ),
-                                topLeft = topLeft,
-                                size = pillSize,
-                                cornerRadius = corner,
-                            )
+                            // Subtle velocity-reactive internal sheen only while gliding
+                            if (motionIntensity > 0.02f) {
+                                val causticCenter = Offset(
+                                    x = left + width * (0.5f + glintShift),
+                                    y = size.height * 0.25f,
+                                )
+                                drawRoundRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            pillMotionGlow.copy(alpha = pillMotionGlow.alpha * motionIntensity),
+                                            Color.Transparent,
+                                        ),
+                                        center = causticCenter,
+                                        radius = (width * 0.42f).coerceAtLeast(1f),
+                                    ),
+                                    topLeft = topLeft,
+                                    size = pillSize,
+                                    cornerRadius = corner,
+                                )
+                            }
 
+                            // Crisp directional specular rim border
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
                                     0.0f to pillRimTop,
-                                    0.5f to pillRimMid,
+                                    0.45f to pillRimMid,
                                     1.0f to pillRimBottom,
                                     startY = 0f,
                                     endY = size.height,
@@ -446,8 +471,30 @@ fun FloatingDock(
                                 topLeft = topLeft,
                                 size = pillSize,
                                 cornerRadius = corner,
-                                style = Stroke(width = 0.85.dp.toPx()),
+                                style = Stroke(width = 0.75.dp.toPx()),
                             )
+
+                            // Razor-thin top caustic light catch (shifts with velocity)
+                            val insetX = radiusPx * 0.65f
+                            val lineStart = left + insetX
+                            val lineEnd = left + width - insetX
+                            if (lineEnd > lineStart + 4f) {
+                                val glintCenterFraction = (0.5f + glintShift * 0.7f).coerceIn(0.2f, 0.8f)
+                                val lineY = 0.9.dp.toPx()
+                                drawLine(
+                                    brush = Brush.horizontalGradient(
+                                        0.0f to Color.Transparent,
+                                        glintCenterFraction to pillSpecularLine,
+                                        1.0f to Color.Transparent,
+                                        startX = lineStart,
+                                        endX = lineEnd,
+                                    ),
+                                    start = Offset(lineStart, lineY),
+                                    end = Offset(lineEnd, lineY),
+                                    strokeWidth = 1.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
                         }
                     },
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -483,7 +530,7 @@ fun FloatingDock(
                                     true
                                 }
                             }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -492,9 +539,9 @@ fun FloatingDock(
                             contentDescription = dest.label,
                             tint = contentColor,
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(19.dp)
                                 .graphicsLayer {
-                                    val s = 1f + 0.08f * expandProgress
+                                    val s = 1f + 0.06f * expandProgress
                                     scaleX = s
                                     scaleY = s
                                 },
@@ -503,7 +550,7 @@ fun FloatingDock(
                             Spacer(modifier = Modifier.width((6f * expandProgress).dp))
                             Text(
                                 text = dest.label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = labelTextStyle,
                                 color = contentColor,
                                 maxLines = 1,
                                 softWrap = false,
