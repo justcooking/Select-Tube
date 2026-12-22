@@ -109,6 +109,7 @@ import com.selecttube.app.ui.common.DockDestination
 import com.selecttube.app.ui.common.FloatingDock
 import com.selecttube.app.ui.common.LiquidGlassChipItem
 import com.selecttube.app.ui.common.LiquidGlassChipRow
+import com.selecttube.app.ui.common.LiquidGlassDragHandle
 import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
@@ -767,6 +768,7 @@ private fun CategoryModeSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.glassSurfaceStrong,
+        dragHandle = { LiquidGlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -823,16 +825,12 @@ private fun CategoryModeSheet(
                     modifier = Modifier.padding(vertical = 12.dp),
                     color = colors.hairline,
                 )
-                TextButton(
-                    onClick = onManageCategories,
+                LiquidGlassSecondaryPillButton(
+                    text     = "Manage categories →",
+                    height   = 42.dp,
+                    onClick  = onManageCategories,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        "Manage categories →",
-                        color = colors.textPrimary,
-                        style = SelectTubeTextStyles.Label,
-                    )
-                }
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
