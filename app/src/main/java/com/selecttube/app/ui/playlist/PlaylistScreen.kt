@@ -1,10 +1,7 @@
 package com.selecttube.app.ui.playlist
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,20 +29,14 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -56,17 +48,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -74,12 +68,22 @@ import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.ui.common.AddToPlaylistSheet
+import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.WatchProgressViewModel
-import com.selecttube.app.ui.theme.Brand700
-import com.selecttube.app.ui.theme.Brand900
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,6 +98,7 @@ fun PlaylistScreen(
     isCurrentlyPlaying: Boolean = false,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
@@ -133,7 +138,7 @@ fun PlaylistScreen(
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
                         resumePositionMs = watchProgress[target.videoId]?.resumePositionMs ?: 0L,
-                    )
+                    ),
                 )
             },
             onPlayInBackground = {
@@ -172,7 +177,7 @@ fun PlaylistScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
                 title = {
@@ -180,17 +185,23 @@ fun PlaylistScreen(
                         text = state.playlist?.name ?: viewModel.playlistNameParam.ifBlank { "Playlist" },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp),
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    containerColor = colors.surface0,
                 ),
             )
         },
@@ -205,25 +216,38 @@ fun PlaylistScreen(
             when {
                 state.isLoading && state.playlist == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp)
                     }
                 }
 
                 state.error != null && state.playlist == null -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            LiquidGlassEmptyMedallion(
+                                icon = Icons.Default.PlaylistPlay,
+                                size = 68.dp,
+                                iconSize = 28.dp,
+                                iconTint = colors.destructive,
+                            )
                             Text(
                                 text = state.error ?: "Failed to load playlist",
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.error,
+                                color = colors.textSecondary,
                             )
-                            Button(onClick = { viewModel.loadPlaylist(isRefresh = false) }) {
-                                Text("Retry")
-                            }
+                            LiquidGlassPrimaryPillButton(
+                                text = "Retry",
+                                height = 42.dp,
+                                onClick = { viewModel.loadPlaylist(isRefresh = false) },
+                            )
                         }
                     }
                 }
@@ -231,9 +255,8 @@ fun PlaylistScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 80.dp),
+                        contentPadding = PaddingValues(bottom = 112.dp),
                     ) {
-                        // Playlist Header (YouTube-style hero matching SelectTube navy theme)
                         item(key = "playlist_header") {
                             PlaylistHeaderCard(
                                 state = state,
@@ -258,25 +281,21 @@ fun PlaylistScreen(
                             )
                         }
 
-                        // Status Gating: If pending, show quiet raised cooling-down notice
                         if (!state.isActive && state.remainingCountdown != null) {
                             item(key = "pending_card") {
-                                Surface(
+                                val cardShape = RoundedCornerShape(16.dp)
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Brand700,
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .liquidGlassShell(cardShape, blurRadius = 18.dp, elevation = 0.dp)
+                                        .padding(16.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = Icons.Default.HourglassTop,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = colors.textPrimary,
                                             modifier = Modifier.size(20.dp),
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
@@ -285,23 +304,23 @@ fun PlaylistScreen(
                                                 text = "Playlist cooling down",
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Medium,
+                                                color = colors.textPrimary,
                                             )
-                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Spacer(modifier = Modifier.height(3.dp))
                                             Text(
                                                 text = "Available in ${state.remainingCountdown}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = colors.textSecondary,
                                             )
                                         }
                                     }
                                 }
                             }
                         } else {
-                            // Video items
                             item(key = "tracklist_header") {
                                 HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = Color.White.copy(alpha = 0.08f),
+                                    thickness = SelectTubeSpacing.HairlineWidth,
+                                    color = colors.hairline,
                                 )
                                 Row(
                                     modifier = Modifier
@@ -311,16 +330,16 @@ fun PlaylistScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Videos",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        text = "VIDEOS",
+                                        style = SelectTubeTextStyles.SectionHeader,
+                                        color = colors.textMuted,
                                     )
                                     Text(
                                         text = "${state.videos.size}",
-                                        style = MaterialTheme.typography.bodySmall.copy(
+                                        style = MaterialTheme.typography.labelSmall.copy(
                                             fontFeatureSettings = "tnum",
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.textSecondary,
                                     )
                                 }
                             }
@@ -378,62 +397,76 @@ fun PlaylistScreen(
     }
 
     if (state.showAddDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = viewModel::dismissAddDialog,
-            title = {
-                Text(if (state.appMode == AppMode.CHILD) "Parent Approval Required" else "Add Playlist?")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (state.appMode == AppMode.CHILD)
-                            "Enter your Parent Master Password to add \"${state.playlist?.name ?: "this playlist"}\" to your library."
-                        else
-                            "Add \"${state.playlist?.name ?: "this playlist"}\" to your curated playlists?"
-                    )
-                    if (state.appMode == AppMode.CHILD) {
-                        OutlinedTextField(
-                            value = state.passwordInput,
-                            onValueChange = viewModel::onPasswordChange,
-                            label = { Text("Parent Password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            isError = state.addError != null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (state.addError != null) {
-                        Text(
-                            text = state.addError ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = viewModel::confirmAddPlaylist,
-                    enabled = !state.isAdding && (state.appMode != AppMode.CHILD || state.passwordInput.isNotBlank()),
+            icon = Icons.Default.PlaylistPlay,
+            title = if (state.appMode == AppMode.CHILD) "Parent Approval Required" else "Add Playlist?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (state.isAdding) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = viewModel::dismissAddDialog,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = if (state.isAdding) "Adding..." else "Add",
+                        height = 42.dp,
+                        enabled = !state.isAdding && (state.appMode != AppMode.CHILD || state.passwordInput.isNotBlank()),
+                        onClick = viewModel::confirmAddPlaylist,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            },
+        ) {
+            Text(
+                text = if (state.appMode == AppMode.CHILD) {
+                    "Enter your Parent Master Password to add \"${state.playlist?.name ?: "this playlist"}\" to your library."
+                } else {
+                    "Add \"${state.playlist?.name ?: "this playlist"}\" to your curated playlists?"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            if (state.appMode == AppMode.CHILD) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .liquidGlassShell(RoundedCornerShape(14.dp), blurRadius = 16.dp, elevation = 0.dp)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (state.passwordInput.isEmpty()) {
+                        Text(
+                            text = "Parent Password",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textMuted,
                         )
-                    } else {
-                        Text("Add Playlist")
                     }
+                    BasicTextField(
+                        value = state.passwordInput,
+                        onValueChange = viewModel::onPasswordChange,
+                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.5.sp),
+                        cursorBrush = SolidColor(colors.accent),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissAddDialog) {
-                    Text("Cancel")
-                }
-            },
-        )
+            }
+            if (state.addError != null) {
+                Text(
+                    text = state.addError ?: "",
+                    color = colors.destructive,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
 
@@ -442,27 +475,24 @@ private fun PlaylistHeaderCard(
     state: PlaylistUiState,
     onPrimaryAction: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     val playlist = state.playlist
     val videoCount = playlist?.videoCount ?: state.videos.size.toLong()
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Brand700, Brand900),
-                ),
-            )
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        // Artwork Banner with YouTube-style video count pill
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                .background(Color.Black),
+                .clip(thumbShape)
+                .hairlineBorder(thumbShape, colors.hairline)
+                .background(colors.surface1),
             contentAlignment = Alignment.Center,
         ) {
             if (playlist?.thumbnailUrl != null) {
@@ -476,36 +506,35 @@ private fun PlaylistHeaderCard(
                 Icon(
                     imageVector = Icons.Default.PlaylistPlay,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textMuted,
                     modifier = Modifier.size(48.dp),
                 )
             }
 
             if (videoCount > 0) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.78f),
-                    shape = RoundedCornerShape(6.dp),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .liquidGlassVideoPill(badgeShape, showTopCaustic = false)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlaylistPlay,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFFF2F0EB),
+                            modifier = Modifier.size(15.dp),
                         )
                         Text(
                             text = "$videoCount videos",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum",
                             ),
-                            color = Color.White,
+                            color = Color(0xFFF2F0EB),
                         )
                     }
                 }
@@ -518,7 +547,7 @@ private fun PlaylistHeaderCard(
             text = playlist?.name.orEmpty(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = colors.textPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -529,9 +558,9 @@ private fun PlaylistHeaderCard(
             text = listOfNotNull(
                 playlist?.uploaderName?.takeIf { it.isNotBlank() },
                 if (videoCount > 0) "$videoCount videos" else null,
-            ).joinToString(" • "),
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -540,81 +569,48 @@ private fun PlaylistHeaderCard(
 
         when {
             !state.isAllowed && state.playlist != null -> {
-                Button(
+                LiquidGlassPrimaryPillButton(
+                    text = "Add to Library",
+                    icon = Icons.Default.Add,
+                    height = 44.dp,
                     onClick = onPrimaryAction,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Add to Library",
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Brand700,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassShell(RoundedCornerShape(12.dp), blurRadius = 14.dp, elevation = 0.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = colors.textSecondary,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Preview only. Add this playlist to play videos.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.textSecondary,
                         )
                     }
                 }
             }
 
             state.isActive -> {
-                Button(
-                    onClick = onPrimaryAction,
+                LiquidGlassPrimaryPillButton(
+                    text = "Play All",
+                    icon = Icons.Default.PlayArrow,
+                    height = 44.dp,
                     enabled = state.videos.isNotEmpty(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Play All",
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -630,6 +626,10 @@ private fun PlaylistTrackItem(
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val thumbShape = RoundedCornerShape(8.dp)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -637,47 +637,47 @@ private fun PlaylistTrackItem(
                 onClick = onClick,
                 onLongClick = onMoreOptions,
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Tabular index
         Text(
-            text = "$index",
-            style = MaterialTheme.typography.bodySmall.copy(
+            text = String.format(Locale.US, "%02d", index),
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontFeatureSettings = "tnum",
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(24.dp),
+            color = colors.textMuted,
+            modifier = Modifier.width(26.dp),
         )
 
-        // Video Thumbnail with duration overlay (120x68 on 4dp grid)
         Box(
             modifier = Modifier
                 .size(width = 120.dp, height = 68.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(thumbShape, colors.hairline),
         ) {
             AsyncImage(
                 model = video.thumbnailUrl,
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (progress?.isWatched == true) 0.68f else 1f),
             )
             if (video.durationSeconds > 0) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.8f),
-                    shape = RoundedCornerShape(4.dp),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp),
+                        .padding(4.dp)
+                        .liquidGlassVideoPill(badgeShape, showTopCaustic = false)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = formatDuration(video.durationSeconds),
-                        color = Color.White,
+                        color = Color(0xFFF2F0EB),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFeatureSettings = "tnum",
                         ),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -691,6 +691,7 @@ private fun PlaylistTrackItem(
                 text = video.title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -698,7 +699,7 @@ private fun PlaylistTrackItem(
             Text(
                 text = video.channelName,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -707,12 +708,12 @@ private fun PlaylistTrackItem(
         if (isInteractive) {
             IconButton(
                 onClick = onMoreOptions,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
             ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "More options",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textMuted,
                     modifier = Modifier.size(18.dp),
                 )
             }

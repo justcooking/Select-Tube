@@ -1,8 +1,8 @@
 package com.selecttube.app.ui.addchannel
 
-import com.selecttube.app.data.preferences.AppMode
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,10 +27,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,13 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,17 +47,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.youtube.ResolvedChannel
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassTextField
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +79,7 @@ fun AddChannelScreen(
     onNavigateBack: () -> Unit,
     viewModel: AddChannelViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
@@ -84,20 +90,28 @@ fun AddChannelScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
-                title = { Text("Add Channels") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                title = {
+                    Text(
+                        "Add Channels",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
+                navigationIcon = {
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface0),
             )
         },
     ) { innerPadding ->
@@ -106,26 +120,35 @@ fun AddChannelScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // ── Section 1: Mode Selector ──────────────────────────────────────
-            TabRow(selectedTabIndex = state.selectedTab.ordinal) {
-                Tab(
+            // ── Segmented Liquid Glass Mode Switcher ─────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassShell(CircleShape, blurRadius = 18.dp, elevation = 0.dp)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SegmentedGlassTab(
+                    label = "Search Channels",
+                    icon = Icons.Default.Search,
                     selected = state.selectedTab == AddChannelTab.SEARCH,
                     onClick = { viewModel.onTabSelected(AddChannelTab.SEARCH) },
-                    text = { Text("Search Channels") },
-                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.weight(1f),
                 )
-                Tab(
+                SegmentedGlassTab(
+                    label = "ID, URL or Handle",
+                    icon = Icons.Default.Link,
                     selected = state.selectedTab == AddChannelTab.DIRECT_INPUT,
                     onClick = { viewModel.onTabSelected(AddChannelTab.DIRECT_INPUT) },
-                    text = { Text("ID, URL or Handle") },
-                    icon = { Icon(Icons.Default.Link, contentDescription = null) },
+                    modifier = Modifier.weight(1f),
                 )
             }
 
-            // ── Section 2: Input / Search Area ───────────────────────────────
+            // ── Input / Search Area ──────────────────────────────────────────
             when (state.selectedTab) {
                 AddChannelTab.SEARCH -> {
                     Row(
@@ -133,40 +156,29 @@ fun AddChannelScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        OutlinedTextField(
+                        LiquidGlassTextField(
                             value = state.searchQuery,
                             onValueChange = viewModel::onSearchQueryChange,
-                            label = { Text("Search YouTube channels") },
-                            placeholder = { Text("e.g. Veritasium, Kurzgesagt") },
-                            singleLine = true,
+                            placeholder = "e.g. Veritasium, Kurzgesagt",
+                            leadingIcon = Icons.Default.Search,
+                            imeAction = ImeAction.Search,
+                            onImeAction = { viewModel.searchChannels() },
                             modifier = Modifier.weight(1f),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { viewModel.searchChannels() }),
                         )
 
-                        Button(
-                            onClick = viewModel::searchChannels,
+                        LiquidGlassPrimaryPillButton(
+                            text = if (state.isSearching) "..." else "Go",
+                            height = 46.dp,
                             enabled = !state.isSearching && state.searchQuery.isNotBlank(),
-                            modifier = Modifier.height(56.dp),
-                        ) {
-                            if (state.isSearching) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(Icons.Default.Search, contentDescription = "Search")
-                            }
-                        }
+                            onClick = viewModel::searchChannels,
+                        )
                     }
 
-                    // Search Results List
                     if (state.searchResults.isNotEmpty()) {
                         Text(
-                            text = "Search Results",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            text = "SEARCH RESULTS",
+                            style = SelectTubeTextStyles.SectionHeader,
+                            color = colors.textMuted,
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,39 +195,23 @@ fun AddChannelScreen(
                 }
 
                 AddChannelTab.DIRECT_INPUT -> {
-                    OutlinedTextField(
+                    LiquidGlassTextField(
                         value = state.directInput,
                         onValueChange = viewModel::onDirectInputChange,
-                        label = { Text("Channel ID, URL or @Handle") },
-                        placeholder = { Text("e.g. @veritasium or UC_x5XG1OV2P6uZZ5FSM9Ttw") },
-                        leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { viewModel.resolveAndStageDirectInput() }),
+                        placeholder = "@veritasium or UC_x5XG1OV2P6uZZ5FSM9Ttw",
+                        leadingIcon = Icons.Default.Link,
+                        imeAction = ImeAction.Done,
+                        onImeAction = { viewModel.resolveAndStageDirectInput() },
                     )
 
-                    OutlinedButton(
-                        onClick = viewModel::resolveAndStageDirectInput,
+                    LiquidGlassSecondaryPillButton(
+                        text = if (state.isResolving) "Resolving channel..." else "Resolve & Add to Review List",
+                        icon = if (state.isResolving) null else Icons.Default.Add,
+                        height = 44.dp,
                         enabled = !state.isResolving && state.directInput.isNotBlank(),
+                        onClick = viewModel::resolveAndStageDirectInput,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (state.isResolving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Resolving channel with NewPipe...")
-                        } else {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Resolve & Add to Review List")
-                        }
-                    }
+                    )
                 }
             }
 
@@ -224,24 +220,30 @@ fun AddChannelScreen(
                 state.appMode == AppMode.ADULT &&
                 state.stagedChannels.isNotEmpty()
             ) {
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        "Assign these channels to",
-                        style = MaterialTheme.typography.labelLarge,
+                        "ASSIGN CATEGORY",
+                        style = SelectTubeTextStyles.SectionHeader,
+                        color = colors.textMuted,
                     )
-                    androidx.compose.foundation.layout.Box {
-                        TextButton(onClick = { categoryMenuExpanded = true }) {
-                            Text(
-                                state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name
-                                    ?: "Uncategorised",
-                            )
-                        }
+                    Box {
+                        LiquidGlassSecondaryPillButton(
+                            text = state.categories.firstOrNull { it.id == state.selectedCategoryId }?.name
+                                ?: "Uncategorised",
+                            height = 34.dp,
+                            onClick = { categoryMenuExpanded = true },
+                        )
                         DropdownMenu(
                             expanded = categoryMenuExpanded,
                             onDismissRequest = { categoryMenuExpanded = false },
+                            containerColor = colors.glassSurfaceStrong,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Uncategorised") },
+                                text = { Text("Uncategorised", color = colors.textPrimary) },
                                 onClick = {
                                     viewModel.onCategorySelected(null)
                                     categoryMenuExpanded = false
@@ -253,7 +255,10 @@ fun AddChannelScreen(
                                         val parentName = category.parentId?.let { parentId ->
                                             state.categories.firstOrNull { it.id == parentId }?.name
                                         }
-                                        Text(if (parentName == null) category.name else "$parentName / ${category.name}")
+                                        Text(
+                                            if (parentName == null) category.name else "$parentName / ${category.name}",
+                                            color = colors.textPrimary,
+                                        )
                                     },
                                     onClick = {
                                         viewModel.onCategorySelected(category.id)
@@ -266,284 +271,283 @@ fun AddChannelScreen(
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(thickness = SelectTubeSpacing.HairlineWidth, color = colors.hairline)
 
-            // ── Section 3: Review List ────────────────────────────────────────
+            // ── Review List ──────────────────────────────────────────────────
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Review List",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    text = "REVIEW LIST",
+                    style = SelectTubeTextStyles.SectionHeader,
+                    color = colors.textMuted,
                 )
                 Text(
                     text = "${state.stagedChannels.size} channel${if (state.stagedChannels.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textPrimary,
                 )
             }
 
             if (state.stagedChannels.isEmpty()) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassShell(RoundedCornerShape(16.dp), blurRadius = 16.dp, elevation = 0.dp)
+                        .padding(16.dp),
                 ) {
                     Text(
                         text = "No channels in review list yet. Search or enter a channel above to stage it.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+                        color = colors.textSecondary,
                     )
                 }
             } else {
                 state.stagedChannels.forEach { item ->
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (item.thumbnailUrl != null) {
-                                AsyncImage(
-                                    model = item.thumbnailUrl,
-                                    contentDescription = item.displayName,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.Person,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    val cardShape = RoundedCornerShape(16.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlassShell(cardShape, blurRadius = 16.dp, elevation = 0.dp)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (item.thumbnailUrl != null) {
+                            AsyncImage(
+                                model = item.thumbnailUrl,
+                                contentDescription = item.displayName,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .hairlineBorder(CircleShape, colors.hairline),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surface2),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = colors.textMuted)
                             }
+                        }
 
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.displayName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = item.channelId,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.channelId,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
 
-                            IconButton(onClick = { viewModel.removeStagedChannel(item.channelId) }) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = "Remove",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                        IconButton(onClick = { viewModel.removeStagedChannel(item.channelId) }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Remove",
+                                tint = colors.destructive,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(thickness = SelectTubeSpacing.HairlineWidth, color = colors.hairline)
 
-            // ── Section 4: Password & Batch Confirmation ─────────────────────
+            // ── Authorization / Cooling-Off Notice ───────────────────────────
             if (state.appMode == AppMode.ADULT) {
-                // Adult Mode: Zero password friction!
-                if (state.isFirstBatch) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Initial Channel Setup (Adult Mode)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "All channels in this initial setup batch will become active immediately without any password.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-                } else {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "2-Hour Impulse Activation Wait",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "No password needed. To prevent impulse binging, these channels will activate after a 2-hour wait. You can cancel any addition during this time.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                InfoGlassCard(
+                    title = if (state.isFirstBatch) "Initial Channel Setup (Adult Mode)" else "2-Hour Impulse Activation Wait",
+                    body = if (state.isFirstBatch) {
+                        "All channels in this initial setup batch will become active immediately without any password."
+                    } else {
+                        "No password needed. To prevent impulse binging, these channels will activate after a 2-hour wait. You can cancel any addition during this time."
+                    },
+                )
             } else {
-                // Child Mode: Parent Master Password
+                InfoGlassCard(
+                    title = if (!state.hasPassword) "Parent Master Password Setup" else "Parent Authorization Required",
+                    body = if (!state.hasPassword) {
+                        "Set a Parent Master Password to authorize channel additions and lock parental controls."
+                    } else {
+                        "Enter your Parent Master Password to authorize this channel batch."
+                    },
+                )
+
+                PasswordGlassField(
+                    value = state.passwordInput,
+                    onValueChange = viewModel::onPasswordInputChange,
+                    placeholder = "Parent Master Password",
+                )
+
                 if (!state.hasPassword) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Parent Master Password Setup",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Set a Parent Master Password to authorize channel additions and lock parental controls. Your child will not be able to bypass it.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = state.passwordInput,
-                        onValueChange = viewModel::onPasswordInputChange,
-                        label = { Text("Parent Master Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next,
-                        ),
-                    )
-
-                    OutlinedTextField(
+                    PasswordGlassField(
                         value = state.confirmPasswordInput,
                         onValueChange = viewModel::onConfirmPasswordInputChange,
-                        label = { Text("Confirm Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
-                    )
-                } else {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Parent Authorization Required",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Enter your Parent Master Password to authorize this channel batch.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = state.passwordInput,
-                        onValueChange = viewModel::onPasswordInputChange,
-                        label = { Text("Parent Master Password") },
-                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
+                        placeholder = "Confirm Password",
                     )
                 }
             }
 
-            // Error display
             if (state.errorMessage != null) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.destructive.copy(alpha = 0.14f))
+                        .hairlineBorder(RoundedCornerShape(12.dp), colors.destructive.copy(alpha = 0.4f))
+                        .padding(14.dp),
                 ) {
                     Text(
                         text = state.errorMessage ?: "",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(16.dp),
+                        color = colors.destructive,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             val buttonText = when {
-                state.appMode == AppMode.ADULT && state.isFirstBatch -> "Confirm & Add Channels ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
-                state.appMode == AppMode.ADULT -> "Start 2-Hour Activation ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
-                state.isFirstBatch && !state.hasPassword -> "Set Password & Add ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
-                else -> "Authorize & Add Batch ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
+                state.appMode == AppMode.ADULT && state.isFirstBatch ->
+                    "Confirm & Add Channels ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
+                state.appMode == AppMode.ADULT ->
+                    "Start 2-Hour Activation ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
+                state.isFirstBatch && !state.hasPassword ->
+                    "Set Password & Add ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
+                else ->
+                    "Authorize & Add Batch ${if (state.stagedChannels.isNotEmpty()) "(${state.stagedChannels.size})" else ""}"
             }
 
-            Button(
-                onClick = viewModel::confirmBatch,
+            LiquidGlassPrimaryPillButton(
+                text = if (state.isLoading) "Saving..." else buttonText,
+                height = 50.dp,
                 enabled = !state.isLoading && state.stagedChannels.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Text(
-                        text = buttonText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                onClick = viewModel::confirmBatch,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedGlassTab(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = SelectTubeTheme.colors
+    Box(
+        modifier = modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .background(if (selected) colors.accent else androidx.compose.ui.graphics.Color.Transparent)
+            .tactileClickable(pressedScale = 0.96f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.onAccent else colors.textSecondary,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = 12.sp,
+                ),
+                color = if (selected) colors.onAccent else colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoGlassCard(title: String, body: String) {
+    val colors = SelectTubeTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassShell(RoundedCornerShape(16.dp), blurRadius = 16.dp, elevation = 0.dp)
+            .padding(16.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun PasswordGlassField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+) {
+    val colors = SelectTubeTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .liquidGlassShell(RoundedCornerShape(14.dp), blurRadius = 16.dp, elevation = 0.dp)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                 }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.5.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -555,68 +559,78 @@ private fun SearchResultCard(
     isStaged: Boolean,
     onAdd: () -> Unit,
 ) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (channel.thumbnailUrl != null) {
-                AsyncImage(
-                    model = channel.thumbnailUrl,
-                    contentDescription = channel.name,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val colors = SelectTubeTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassShell(RoundedCornerShape(16.dp), blurRadius = 16.dp, elevation = 0.dp)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (channel.thumbnailUrl != null) {
+            AsyncImage(
+                model = channel.thumbnailUrl,
+                contentDescription = channel.name,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .hairlineBorder(CircleShape, colors.hairline),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface2),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Person, contentDescription = null, tint = colors.textMuted)
             }
+        }
 
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!channel.description.isNullOrBlank()) {
                 Text(
-                    text = channel.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
+                    text = channel.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (channel.description != null && channel.description.isNotBlank()) {
-                    Text(
-                        text = channel.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
+        }
 
-            if (isStaged) {
+        if (isStaged) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     Icons.Default.Check,
                     contentDescription = "Added",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(16.dp),
                 )
-            } else {
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier.height(36.dp),
-                ) {
-                    Text("Add")
-                }
             }
+        } else {
+            LiquidGlassSecondaryPillButton(
+                text = "Add",
+                height = 34.dp,
+                onClick = onAdd,
+            )
         }
     }
 }

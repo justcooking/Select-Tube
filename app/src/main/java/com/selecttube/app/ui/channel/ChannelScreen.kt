@@ -1,15 +1,14 @@
 package com.selecttube.app.ui.channel
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,11 +38,6 @@ import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,16 +46,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -74,11 +61,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -90,28 +79,30 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.VideoFeedItem
-import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.ui.common.AddToPlaylistSheet
+import com.selecttube.app.ui.common.LiquidGlassDestructivePillButton
+import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.WatchProgressViewModel
-import com.selecttube.app.ui.theme.Accent
-import com.selecttube.app.ui.theme.Hairline
-import com.selecttube.app.ui.theme.Surface0
-import com.selecttube.app.ui.theme.Surface1
-import com.selecttube.app.ui.theme.TextMuted
-import com.selecttube.app.ui.theme.TextSecondary
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
+import com.selecttube.app.ui.theme.tactileClickable
 import java.util.Locale
-
-// App brand palette — now using theme tokens
-private val YouTubeDarkBg        = Surface0
-private val YouTubeCardBg        = Surface1
-private val YouTubeSecondaryText = TextSecondary
-private val YouTubeBorderColor   = Hairline
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +116,7 @@ fun ChannelScreen(
     isCurrentlyPlaying: Boolean = false,
     viewModel: ChannelViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
@@ -147,7 +139,6 @@ fun ChannelScreen(
         }
     }
 
-    // Infinite scrolling pagination: load more when user scrolls near the end
     val shouldLoadMore by remember {
         derivedStateOf {
             val totalItems = listState.layoutInfo.totalItemsCount
@@ -181,7 +172,7 @@ fun ChannelScreen(
                         durationSeconds = target.durationSeconds,
                         url = target.videoId,
                         resumePositionMs = watchProgress[target.videoId]?.resumePositionMs ?: 0L,
-                    )
+                    ),
                 )
             },
             onPlayInBackground = {
@@ -220,7 +211,7 @@ fun ChannelScreen(
     }
 
     Scaffold(
-        containerColor = YouTubeDarkBg,
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
                 title = {
@@ -229,17 +220,19 @@ fun ChannelScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(start = 4.dp),
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                        )
-                    }
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 },
                 actions = {
                     if (
@@ -247,22 +240,20 @@ fun ChannelScreen(
                         state.categorisationEnabled &&
                         state.appMode == AppMode.ADULT
                     ) {
-                        Box {
-                            TextButton(onClick = { showCategoryMenu = true }) {
-                                Text(
-                                    state.categories.firstOrNull { it.id == state.categoryId }?.name
-                                        ?: "Uncategorised",
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        Box(modifier = Modifier.padding(end = 8.dp)) {
+                            LiquidGlassSecondaryPillButton(
+                                text = state.categories.firstOrNull { it.id == state.categoryId }?.name
+                                    ?: "Uncategorised",
+                                height = 34.dp,
+                                onClick = { showCategoryMenu = true },
+                            )
                             DropdownMenu(
                                 expanded = showCategoryMenu,
                                 onDismissRequest = { showCategoryMenu = false },
+                                containerColor = colors.glassSurfaceStrong,
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Uncategorised") },
+                                    text = { Text("Uncategorised", color = colors.textPrimary) },
                                     onClick = {
                                         viewModel.assignCategory(null)
                                         showCategoryMenu = false
@@ -277,6 +268,7 @@ fun ChannelScreen(
                                             Text(
                                                 if (parentName == null) category.name
                                                 else "$parentName / ${category.name}",
+                                                color = colors.textPrimary,
                                             )
                                         },
                                         onClick = {
@@ -290,7 +282,7 @@ fun ChannelScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = YouTubeDarkBg,
+                    containerColor = colors.surface0,
                 ),
             )
         },
@@ -304,14 +296,8 @@ fun ChannelScreen(
         ) {
             when {
                 state.isLoading && state.channel == null -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // Shimmer skeleton while loading channel
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            items(5) { ShimmerVideoCard() }
-                        }
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(5) { ShimmerVideoCard() }
                     }
                 }
 
@@ -323,37 +309,32 @@ fun ChannelScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(52.dp),
+                        LiquidGlassEmptyMedallion(
+                            icon = Icons.Default.Warning,
+                            size = 72.dp,
+                            iconSize = 30.dp,
+                            iconTint = colors.destructive,
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Could not load channel",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = state.error.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = YouTubeSecondaryText,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(20.dp))
-                        Button(
+                        LiquidGlassPrimaryPillButton(
+                            text = "Retry",
+                            height = 42.dp,
                             onClick = { viewModel.loadChannelProfile(isRefresh = false) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Accent,
-                                contentColor = Color.White,
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Text("Retry")
-                        }
+                        )
                     }
                 }
 
@@ -361,6 +342,7 @@ fun ChannelScreen(
                     val channel = state.channel!!
                     LazyColumn(
                         state = listState,
+                        contentPadding = PaddingValues(bottom = 112.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         // 1. Channel Banner
@@ -378,11 +360,11 @@ fun ChannelScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(84.dp)
+                                        .height(76.dp)
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(Surface1.copy(alpha = 0.5f), Color(0xFF1E1E1E), YouTubeDarkBg)
-                                            )
+                                                listOf(colors.surface2, colors.surface1, colors.surface0),
+                                            ),
                                         ),
                                 )
                             }
@@ -399,7 +381,6 @@ fun ChannelScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    // Large Circular Avatar
                                     if (!channel.thumbnailUrl.isNullOrBlank()) {
                                         AsyncImage(
                                             model = channel.thumbnailUrl,
@@ -408,21 +389,20 @@ fun ChannelScreen(
                                             modifier = Modifier
                                                 .size(72.dp)
                                                 .clip(CircleShape)
-                                                .border(2.dp, YouTubeBorderColor, CircleShape),
+                                                .hairlineBorder(CircleShape, colors.hairlineStrong),
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
                                                 .size(72.dp)
-                                                .clip(CircleShape)
-                                                .background(Accent),
+                                                .liquidGlassShell(CircleShape, blurRadius = 16.dp, elevation = 0.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
                                                 text = channel.name.take(1).uppercase(),
                                                 style = MaterialTheme.typography.headlineMedium,
                                                 fontWeight = FontWeight.Medium,
-                                                color = Color.White,
+                                                color = colors.textPrimary,
                                             )
                                         }
                                     }
@@ -434,7 +414,7 @@ fun ChannelScreen(
                                             text = channel.name,
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
+                                            color = colors.textPrimary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -452,14 +432,13 @@ fun ChannelScreen(
                                         Text(
                                             text = subText,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = YouTubeSecondaryText,
+                                            color = colors.textSecondary,
                                         )
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // Uniform YouTube-style Action Pill Buttons
                                 when {
                                     state.isAllowed && state.isActive -> {
                                         Row(
@@ -467,57 +446,38 @@ fun ChannelScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            // 1. "Allowed Channel" badge pill
-                                            Surface(
-                                                shape = RoundedCornerShape(20.dp),
-                                                color = Color(0xFF272727),
-                                                border = BorderStroke(1.dp, Accent.copy(alpha = 0.4f)),
-                                                modifier = Modifier.height(38.dp),
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(38.dp)
+                                                    .liquidGlassShell(CircleShape, blurRadius = 16.dp, elevation = 0.dp)
+                                                    .padding(horizontal = 14.dp),
+                                                contentAlignment = Alignment.Center,
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Check,
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = Accent,
+                                                        modifier = Modifier.size(15.dp),
+                                                        tint = colors.accent,
                                                     )
-                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
                                                         text = "Allowed Channel",
                                                         fontWeight = FontWeight.SemiBold,
                                                         fontSize = 13.sp,
-                                                        color = Color.White,
+                                                        color = colors.textPrimary,
                                                     )
                                                 }
                                             }
 
-                                            // 2. "Remove Channel" pill button
-                                            OutlinedButton(
+                                            LiquidGlassDestructivePillButton(
+                                                text = "Remove",
+                                                icon = Icons.Default.Close,
+                                                height = 38.dp,
                                                 onClick = { viewModel.onRemoveChannelClick() },
-                                                shape = RoundedCornerShape(20.dp),
-                                                modifier = Modifier.height(38.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = Color(0xFFFF5252),
-                                                ),
-                                                border = BorderStroke(1.dp, Color(0xFFFF5252).copy(alpha = 0.45f)),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp),
-                                                    tint = Color(0xFFFF5252),
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "Remove",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = Color(0xFFFF5252),
-                                                )
-                                            }
+                                            )
                                         }
                                     }
 
@@ -527,113 +487,77 @@ fun ChannelScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            // Pending countdown pill
-                                            Surface(
-                                                shape = RoundedCornerShape(20.dp),
-                                                color = Color(0xFF2E1C0A),
-                                                border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.4f)),
-                                                modifier = Modifier.height(38.dp),
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(38.dp)
+                                                    .liquidGlassShell(CircleShape, blurRadius = 16.dp, elevation = 0.dp)
+                                                    .padding(horizontal = 14.dp),
+                                                contentAlignment = Alignment.Center,
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.HourglassTop,
                                                         contentDescription = null,
                                                         modifier = Modifier.size(15.dp),
-                                                        tint = Color(0xFFFFB74D),
+                                                        tint = colors.textSecondary,
                                                     )
-                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
                                                         text = state.remainingCountdown ?: "Pending",
                                                         fontWeight = FontWeight.SemiBold,
                                                         fontSize = 13.sp,
-                                                        color = Color(0xFFFFB74D),
+                                                        color = colors.textPrimary,
                                                     )
                                                 }
                                             }
 
-                                            // Cancel button pill
-                                            OutlinedButton(
+                                            LiquidGlassSecondaryPillButton(
+                                                text = "Cancel",
+                                                height = 38.dp,
                                                 onClick = { viewModel.onRemoveChannelClick() },
-                                                shape = RoundedCornerShape(20.dp),
-                                                modifier = Modifier.height(38.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = YouTubeSecondaryText,
-                                                ),
-                                                border = BorderStroke(1.dp, Color(0xFF444444)),
-                                            ) {
-                                                Text(
-                                                    text = "Cancel",
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 13.sp,
-                                                    color = YouTubeSecondaryText,
-                                                )
-                                            }
+                                            )
                                         }
                                     }
 
                                     else -> {
-                                        // "+ Add to Allowed Channels" prominent full pill button
-                                        Button(
+                                        LiquidGlassPrimaryPillButton(
+                                            text = "Add to Allowed Channels",
+                                            icon = Icons.Default.Add,
+                                            height = 44.dp,
                                             onClick = { viewModel.onAllowChannelClick() },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = Accent,
-                                                contentColor = Color.White,
-                                            ),
-                                            shape = RoundedCornerShape(20.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(42.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                                tint = Color.White,
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "Add to Allowed Channels",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                            )
-                                        }
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
 
-                                // Expandable Channel Description Pill
                                 if (!channel.description.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(12.dp))
                                     var isExpanded by remember { mutableStateOf(false) }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = YouTubeCardBg,
+                                    val descShape = RoundedCornerShape(14.dp)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { isExpanded = !isExpanded },
+                                            .liquidGlassShell(descShape, blurRadius = 16.dp, elevation = 0.dp)
+                                            .clickable { isExpanded = !isExpanded }
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
                                     ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                .animateContentSize(),
-                                        ) {
+                                        Column(modifier = Modifier.animateContentSize()) {
                                             Text(
                                                 text = channel.description.orEmpty(),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = Color(0xFFDDDDDD),
+                                                color = colors.textSecondary,
                                                 maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 lineHeight = 18.sp,
                                             )
-                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                text = if (isExpanded) "Show less" else "...more",
+                                                text = if (isExpanded) "Show less" else "More",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Accent,
-                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary,
+                                                fontWeight = FontWeight.SemiBold,
                                             )
                                         }
                                     }
@@ -641,207 +565,150 @@ fun ChannelScreen(
                             }
                         }
 
-                        // 3. Videos & Shorts Section (ONLY displayed if the channel is allowed & active!)
+                        // 3. Videos & Shorts Section
                         when {
-                            // Channel is NOT allowed yet -> Hide video cards and show restricted card
                             !state.isAllowed -> {
                                 item(key = "restricted_not_allowed") {
-                                    HorizontalDivider(color = YouTubeBorderColor, thickness = 0.5.dp)
-                                    Card(
+                                    val cardShape = RoundedCornerShape(20.dp)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(18.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = YouTubeCardBg,
-                                        ),
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, YouTubeBorderColor),
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            .liquidGlassShell(cardShape, blurRadius = 20.dp, elevation = 0.dp),
                                     ) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(24.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(56.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Accent.copy(alpha = 0.15f)),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Lock,
-                                                    contentDescription = null,
-                                                    tint = Accent,
-                                                    modifier = Modifier.size(28.dp),
-                                                )
-                                            }
-
+                                            LiquidGlassEmptyMedallion(
+                                                icon = Icons.Default.Lock,
+                                                size = 64.dp,
+                                                iconSize = 26.dp,
+                                                iconTint = colors.textPrimary,
+                                            )
                                             Spacer(modifier = Modifier.height(14.dp))
-
                                             Text(
                                                 text = "Channel Not Allowed",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.textPrimary,
                                                 textAlign = TextAlign.Center,
                                             )
-
                                             Spacer(modifier = Modifier.height(6.dp))
-
                                             Text(
                                                 text = "Videos from this channel are hidden because it is not in your curated channels list. Add it to view and watch its content.",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = YouTubeSecondaryText,
+                                                color = colors.textSecondary,
                                                 textAlign = TextAlign.Center,
                                             )
-
                                             Spacer(modifier = Modifier.height(18.dp))
-
-                                            Button(
+                                            LiquidGlassPrimaryPillButton(
+                                                text = "Add to Allowed Channels",
+                                                icon = Icons.Default.Add,
+                                                height = 44.dp,
                                                 onClick = { viewModel.onAllowChannelClick() },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = Accent,
-                                                    contentColor = Color.White,
-                                                ),
-                                                shape = RoundedCornerShape(20.dp),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(42.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Add,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Add to Allowed Channels",
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White,
-                                                )
-                                            }
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
                                         }
                                     }
                                 }
                             }
 
-                            // Channel is pending activation -> Show countdown card and hide video cards
                             state.isAllowed && !state.isActive -> {
                                 item(key = "restricted_pending") {
-                                    HorizontalDivider(color = YouTubeBorderColor, thickness = 0.5.dp)
-                                    Card(
+                                    val cardShape = RoundedCornerShape(20.dp)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(18.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = YouTubeCardBg,
-                                        ),
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.25f)),
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            .liquidGlassShell(cardShape, blurRadius = 20.dp, elevation = 0.dp),
                                     ) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(24.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(56.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFFFFB74D).copy(alpha = 0.15f)),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.HourglassTop,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFFFFB74D),
-                                                    modifier = Modifier.size(28.dp),
-                                                )
-                                            }
-
+                                            LiquidGlassEmptyMedallion(
+                                                icon = Icons.Default.HourglassTop,
+                                                size = 64.dp,
+                                                iconSize = 26.dp,
+                                                iconTint = colors.textPrimary,
+                                            )
                                             Spacer(modifier = Modifier.height(14.dp))
-
                                             Text(
                                                 text = "Activation in Progress",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.textPrimary,
                                                 textAlign = TextAlign.Center,
                                             )
-
                                             Spacer(modifier = Modifier.height(6.dp))
-
                                             Text(
-                                                text = "This channel was added and is currently in the intentional waiting period:\n${state.remainingCountdown ?: "Activating soon"}.\n\nVideos will unlock automatically once active.",
+                                                text = "This channel is in its cooling-off window:\n${state.remainingCountdown ?: "Activating soon"}.\n\nVideos will unlock automatically once active.",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = YouTubeSecondaryText,
+                                                color = colors.textSecondary,
                                                 textAlign = TextAlign.Center,
                                             )
-
-                                            Spacer(modifier = Modifier.height(16.dp))
-
-                                            OutlinedButton(
+                                            Spacer(modifier = Modifier.height(18.dp))
+                                            LiquidGlassSecondaryPillButton(
+                                                text = "Cancel Request",
+                                                height = 40.dp,
                                                 onClick = { viewModel.onRemoveChannelClick() },
-                                                shape = RoundedCornerShape(20.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = YouTubeSecondaryText,
-                                                ),
-                                                border = BorderStroke(1.dp, Color(0xFF555555)),
-                                            ) {
-                                                Text("Cancel Request", fontWeight = FontWeight.SemiBold)
-                                            }
+                                            )
                                         }
                                     }
                                 }
                             }
 
-                            // Channel is allowed & active -> Render category tabs and video feed
                             else -> {
-                                // Category Tab Row: Videos, Shorts, Live
+                                // Monochrome Capsule Category Tab Row
                                 item(key = "category_tabs") {
-                                    HorizontalDivider(color = YouTubeBorderColor, thickness = 0.5.dp)
                                     val categories = state.availableCategories
-                                    val selectedIndex = categories.indexOf(state.selectedCategory)
-
-                                    TabRow(
-                                        selectedTabIndex = selectedIndex.coerceAtLeast(0),
-                                        containerColor = YouTubeDarkBg,
-                                        contentColor = Color.White,
-                                        indicator = { tabPositions ->
-                                            if (selectedIndex in tabPositions.indices) {
-                                                TabRowDefaults.SecondaryIndicator(
-                                                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
-                                                    color = Color.White,
-                                                    height = 2.5.dp,
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        categories.forEach { category ->
+                                            val isSelected = category == state.selectedCategory
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(34.dp)
+                                                    .then(
+                                                        if (isSelected) {
+                                                            Modifier
+                                                                .clip(CircleShape)
+                                                                .background(colors.accent)
+                                                        } else {
+                                                            Modifier.liquidGlassShell(
+                                                                CircleShape,
+                                                                blurRadius = 14.dp,
+                                                                elevation = 0.dp,
+                                                            )
+                                                        },
+                                                    )
+                                                    .tactileClickable(pressedScale = 0.95f) {
+                                                        viewModel.onCategorySelected(category)
+                                                    }
+                                                    .padding(horizontal = 14.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = category.label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                        fontSize = 12.5.sp,
+                                                    ),
+                                                    color = if (isSelected) colors.onAccent else colors.textSecondary,
                                                 )
                                             }
-                                        },
-                                        divider = {
-                                            HorizontalDivider(color = YouTubeBorderColor, thickness = 0.5.dp)
-                                        },
-                                    ) {
-                                        categories.forEachIndexed { index, category ->
-                                            val isSelected = selectedIndex == index
-                                            Tab(
-                                                selected = isSelected,
-                                                onClick = { viewModel.onCategorySelected(category) },
-                                                text = {
-                                                    Text(
-                                                        text = category.label,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                        fontSize = 14.sp,
-                                                        color = if (isSelected) Color.White else YouTubeSecondaryText,
-                                                    )
-                                                },
-                                            )
                                         }
                                     }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                 }
 
                                 if (state.isLoadingTab) {
@@ -852,57 +719,68 @@ fun ChannelScreen(
                                                 .padding(48.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            CircularProgressIndicator(color = Accent)
+                                            CircularProgressIndicator(
+                                                color = colors.accent,
+                                                strokeWidth = 2.dp,
+                                            )
                                         }
                                     }
-                                } else if ((state.selectedCategory == ChannelCategory.PLAYLISTS && state.playlists.isEmpty()) ||
-                                           (state.selectedCategory != ChannelCategory.PLAYLISTS && state.videos.isEmpty())) {
+                                } else if (
+                                    (state.selectedCategory == ChannelCategory.PLAYLISTS && state.playlists.isEmpty()) ||
+                                    (state.selectedCategory != ChannelCategory.PLAYLISTS && state.videos.isEmpty())
+                                ) {
                                     item(key = "tab_empty") {
-                                        Box(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(48.dp),
-                                            contentAlignment = Alignment.Center,
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
+                                            LiquidGlassEmptyMedallion(
+                                                icon = Icons.Default.PlayCircleOutline,
+                                                size = 60.dp,
+                                                iconSize = 24.dp,
+                                                iconTint = colors.textMuted,
+                                            )
                                             Text(
-                                                text = "No ${state.selectedCategory.label.lowercase()} found for this channel.",
+                                                text = "No ${state.selectedCategory.label.lowercase()} found.",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = YouTubeSecondaryText,
+                                                color = colors.textSecondary,
                                             )
                                         }
                                     }
                                 } else {
                                     when (state.selectedCategory) {
-                                        // -------------------------------------------------------------
-                                        // PLAYLISTS TAB: Render in rich YouTube playlist cards!
-                                        // -------------------------------------------------------------
                                         ChannelCategory.PLAYLISTS -> {
                                             item(key = "playlists_top_spacing") {
-                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Spacer(modifier = Modifier.height(6.dp))
                                             }
-
                                             items(state.playlists, key = { "pl_${it.playlistId}" }) { playlist ->
                                                 ChannelPlaylistItem(
                                                     playlist = playlist,
                                                     onClick = { onPlaylistClick(playlist) },
                                                 )
-                                                HorizontalDivider(color = YouTubeBorderColor, thickness = 0.5.dp)
+                                                HorizontalDivider(
+                                                    color = colors.hairline,
+                                                    thickness = SelectTubeSpacing.HairlineWidth,
+                                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                                )
                                             }
                                         }
 
-                                        // -------------------------------------------------------------
-                                        // SHORTS TAB: Render in native 2-column vertical 9:16 grid!
-                                        // -------------------------------------------------------------
                                         ChannelCategory.SHORTS -> {
                                             item(key = "shorts_top_spacing") {
-                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Spacer(modifier = Modifier.height(8.dp))
                                             }
-
-                                            items(state.videos.chunked(2), key = { pair -> pair.first().url.ifBlank { pair.first().videoId } }) { pair ->
+                                            items(
+                                                state.videos.chunked(2),
+                                                key = { pair -> pair.first().url.ifBlank { pair.first().videoId } },
+                                            ) { pair ->
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                                                        .padding(horizontal = 16.dp, vertical = 5.dp),
                                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
                                                     pair.forEach { shortVideo ->
@@ -917,7 +795,6 @@ fun ChannelScreen(
                                                             )
                                                         }
                                                     }
-                                                    // If odd number, balance the grid row
                                                     if (pair.size == 1) {
                                                         Spacer(modifier = Modifier.weight(1f))
                                                     }
@@ -925,14 +802,10 @@ fun ChannelScreen(
                                             }
                                         }
 
-                                        // -------------------------------------------------------------
-                                        // VIDEOS & LIVE TABS: Render in rich 16:9 widescreen format
-                                        // -------------------------------------------------------------
                                         else -> {
                                             item(key = "videos_top_spacing") {
-                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Spacer(modifier = Modifier.height(6.dp))
                                             }
-
                                             items(state.videos, key = { it.videoId.ifBlank { it.url } }) { video ->
                                                 val videoKey = video.videoId.ifBlank { video.url }
                                                 val target = remember(video, watchProgress[videoKey]) {
@@ -960,7 +833,6 @@ fun ChannelScreen(
                                         }
                                     }
 
-                                    // Loading indicator for infinite scrolling pagination
                                     if (state.isLoadingMore) {
                                         item(key = "loading_more") {
                                             Box(
@@ -970,9 +842,9 @@ fun ChannelScreen(
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 CircularProgressIndicator(
-                                                    modifier = Modifier.size(28.dp),
-                                                    strokeWidth = 2.5.dp,
-                                                    color = Accent,
+                                                    modifier = Modifier.size(26.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = colors.accent,
                                                 )
                                             }
                                         }
@@ -990,231 +862,242 @@ fun ChannelScreen(
     if (state.showPasswordDialog) {
         var passwordVisible by remember { mutableStateOf(false) }
 
-        AlertDialog(
-            containerColor = YouTubeCardBg,
+        LiquidGlassDialog(
             onDismissRequest = { viewModel.dismissPasswordDialog() },
-            title = {
-                Text(
-                    text = if (state.isFirstTimePasswordSetup) "Set Protection Password" else "Confirm Allow Channel",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = if (state.isFirstTimePasswordSetup) {
-                            "Set a password for Select Tube. This channel will become active immediately."
-                        } else {
-                            "Enter your password to allow this channel. Once confirmed, it will activate in 2 hours."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = YouTubeSecondaryText,
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    OutlinedTextField(
-                        value = state.passwordInput,
-                        onValueChange = { viewModel.onPasswordInputChange(it) },
-                        label = { Text("Password", color = YouTubeSecondaryText) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                    tint = YouTubeSecondaryText,
-                                )
-                            }
-                        },
-                        isError = state.passwordError != null,
-                    )
-
-                    if (state.isFirstTimePasswordSetup) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = state.confirmPasswordInput,
-                            onValueChange = { viewModel.onConfirmPasswordInputChange(it) },
-                            label = { Text("Confirm Password", color = YouTubeSecondaryText) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            isError = state.passwordError != null,
-                        )
-                    }
-
-                    if (state.passwordError != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = state.passwordError.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.onConfirmPasswordSubmit() },
-                    enabled = !state.isSubmittingAction,
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Accent,
-                        contentColor = Color.White,
-                    ),
+            icon = Icons.Default.Lock,
+            title = if (state.isFirstTimePasswordSetup) "Set Protection Password" else "Confirm Allow Channel",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (state.isSubmittingAction) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text("Confirm", fontWeight = FontWeight.Bold)
-                    }
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { viewModel.dismissPasswordDialog() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = if (state.isSubmittingAction) "Saving..." else "Confirm",
+                        height = 42.dp,
+                        enabled = !state.isSubmittingAction,
+                        onClick = { viewModel.onConfirmPasswordSubmit() },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissPasswordDialog() }) {
-                    Text("Cancel", color = YouTubeSecondaryText)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = if (state.isFirstTimePasswordSetup) {
+                    "Set a password for Select Tube. This channel will become active immediately."
+                } else {
+                    "Enter your password to allow this channel. Once confirmed, it will activate in 2 hours."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+
+            ChannelPasswordField(
+                value = state.passwordInput,
+                onValueChange = { viewModel.onPasswordInputChange(it) },
+                placeholder = "Password",
+                visible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+            )
+
+            if (state.isFirstTimePasswordSetup) {
+                ChannelPasswordField(
+                    value = state.confirmPasswordInput,
+                    onValueChange = { viewModel.onConfirmPasswordInputChange(it) },
+                    placeholder = "Confirm password",
+                    visible = passwordVisible,
+                    onToggleVisibility = { passwordVisible = !passwordVisible },
+                )
+            }
+
+            if (state.passwordError != null) {
+                Text(
+                    text = state.passwordError.orEmpty(),
+                    color = colors.destructive,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 
     // Remove Confirmation Dialog
     if (state.showRemoveConfirmDialog) {
-        AlertDialog(
-            containerColor = YouTubeCardBg,
+        LiquidGlassDialog(
             onDismissRequest = { viewModel.dismissRemoveConfirmDialog() },
-            title = {
-                Text(
-                    text = "Remove Channel?",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            },
-            text = {
-                Text(
-                    text = "Are you sure you want to remove '${state.channel?.name ?: "this channel"}' from your allowed channels list? Videos from this channel will no longer appear in your feed.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = YouTubeSecondaryText,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.onConfirmRemove() },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = Color.White,
-                    ),
+            icon = Icons.Default.Close,
+            iconTint = colors.destructive,
+            title = "Remove Channel?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Remove", fontWeight = FontWeight.Bold)
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { viewModel.dismissRemoveConfirmDialog() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassDestructivePillButton(
+                        text = "Remove",
+                        height = 42.dp,
+                        onClick = { viewModel.onConfirmRemove() },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissRemoveConfirmDialog() }) {
-                    Text("Cancel", color = YouTubeSecondaryText)
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Remove '${state.channel?.name ?: "this channel"}' from your allowed list? Videos from this channel will stop appearing in your feed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 }
 
-/**
- * Native YouTube Shorts vertical card (9:16 aspect ratio).
- * Shows the full vertical short thumbnail with dark overlay gradient and title at bottom.
- */
+@Composable
+private fun ChannelPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    visible: Boolean,
+    onToggleVisibility: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .liquidGlassShell(RoundedCornerShape(14.dp), blurRadius = 16.dp, elevation = 0.dp)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.5.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    singleLine = true,
+                    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            IconButton(
+                onClick = onToggleVisibility,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (visible) "Hide password" else "Show password",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ShortGridItem(
     video: VideoFeedItem,
     progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
 ) {
-    Card(
+    val colors = SelectTubeTheme.colors
+    val cardShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(9f / 16f)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = YouTubeCardBg),
+            .clip(cardShape)
+            .background(colors.surface1)
+            .hairlineBorder(cardShape, colors.hairline)
+            .tactileClickable(pressedScale = 0.97f, onClick = onClick),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = video.thumbnailUrl,
-                    contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayCircleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = YouTubeSecondaryText,
-                    )
-                }
-            }
-
-            // Bottom dark gradient overlay for sharp text readability
+        if (!video.thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.title,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (progress?.isWatched == true) 0.68f else 1f),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.95f),
-                            ),
-                        ),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .fillMaxSize()
+                    .background(colors.surface2),
+                contentAlignment = Alignment.Center,
             ) {
-                Column {
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 16.sp,
-                    )
-                    if (!video.uploadDateText.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = video.uploadDateText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = YouTubeSecondaryText,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                WatchProgressOverlay(progress)
+                Icon(
+                    imageVector = Icons.Default.PlayCircleOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = colors.textMuted,
+                )
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.92f),
+                        ),
+                    ),
+                )
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+            Column {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFF2F0EB),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 16.sp,
+                )
+                if (!video.uploadDateText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = video.uploadDateText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF2F0EB).copy(alpha = 0.72f),
+                        maxLines = 1,
+                    )
+                }
+            }
+            WatchProgressOverlay(progress)
         }
     }
 }
 
-/**
- * YouTube-style 16:9 widescreen video card for Videos & Live tabs.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelWidescreenVideoItem(
@@ -1224,6 +1107,10 @@ private fun ChannelWidescreenVideoItem(
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val thumbShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1233,20 +1120,22 @@ private fun ChannelWidescreenVideoItem(
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        // Thumbnail Box (16:9 with rounded corners)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(YouTubeCardBg),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(thumbShape, colors.hairline),
             contentAlignment = Alignment.Center,
         ) {
             if (!video.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -1254,43 +1143,38 @@ private fun ChannelWidescreenVideoItem(
                     imageVector = Icons.Default.PlayCircleOutline,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
-                    tint = YouTubeSecondaryText,
+                    tint = colors.textMuted,
                 )
             }
 
-            // Duration or Live Badge
-            // Ended live streams have durationSeconds > 0 and display their duration like regular videos.
-            // Only active/ongoing live broadcasts without a fixed duration display the red LIVE badge.
             if (video.durationSeconds > 0) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color.Black.copy(alpha = 0.85f),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .liquidGlassVideoPill(badgeShape, showTopCaustic = false)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = formatDuration(video.durationSeconds),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        color = Color(0xFFF2F0EB),
                     )
                 }
             } else if (isLiveTab) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color(0xFFCC0000),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(10.dp)
+                        .clip(badgeShape)
+                        .background(colors.destructive)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "LIVE",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -1299,7 +1183,6 @@ private fun ChannelWidescreenVideoItem(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Title, Metadata & 3-dots button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1308,9 +1191,9 @@ private fun ChannelWidescreenVideoItem(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 20.sp,
@@ -1321,20 +1204,20 @@ private fun ChannelWidescreenVideoItem(
                     Text(
                         text = video.uploadDateText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = YouTubeSecondaryText,
+                        color = colors.textSecondary,
                     )
                 }
             }
 
             IconButton(
                 onClick = onMoreOptions,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
             ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "More options",
-                    tint = YouTubeSecondaryText,
-                    modifier = Modifier.size(20.dp),
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -1357,20 +1240,24 @@ private fun ChannelPlaylistItem(
     playlist: ResolvedPlaylist,
     onClick: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val thumbShape = RoundedCornerShape(10.dp)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 16:9 Thumbnail with Playlist Overlay
         Box(
             modifier = Modifier
-                .width(130.dp)
+                .width(132.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(thumbShape, colors.hairline),
             contentAlignment = Alignment.Center,
         ) {
             if (!playlist.thumbnailUrl.isNullOrBlank()) {
@@ -1384,35 +1271,32 @@ private fun ChannelPlaylistItem(
                 Icon(
                     imageVector = Icons.Default.PlaylistPlay,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp),
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(34.dp),
                 )
             }
 
-            // Bottom-right video count badge
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = Color.Black.copy(alpha = 0.8f),
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp),
+                    .padding(5.dp)
+                    .liquidGlassVideoPill(badgeShape, showTopCaustic = false)
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlaylistPlay,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = Color(0xFFF2F0EB),
                         modifier = Modifier.size(12.dp),
                     )
-                    Spacer(modifier = Modifier.width(2.dp))
                     Text(
                         text = "${playlist.videoCount}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF2F0EB),
                         fontSize = 10.sp,
                     )
                 }
@@ -1421,33 +1305,28 @@ private fun ChannelPlaylistItem(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Playlist Details
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = playlist.name,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-
             Spacer(modifier = Modifier.height(4.dp))
-
             Text(
-                text = "${playlist.uploaderName ?: "Playlist"} • ${playlist.videoCount} videos",
+                text = "${playlist.uploaderName ?: "Playlist"} · ${playlist.videoCount} videos",
                 style = MaterialTheme.typography.bodySmall,
-                color = YouTubeSecondaryText,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "View playlist",
-                style = MaterialTheme.typography.labelSmall,
-                color = Accent,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 2.dp),
+                text = "VIEW PLAYLIST",
+                style = SelectTubeTextStyles.SectionHeader,
+                color = colors.textMuted,
             )
         }
     }

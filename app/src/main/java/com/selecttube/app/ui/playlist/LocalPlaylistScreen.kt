@@ -1,7 +1,6 @@
 package com.selecttube.app.ui.playlist
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,12 +35,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -54,11 +47,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,8 +61,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.selecttube.app.data.db.LocalPlaylistVideoEntity
 import com.selecttube.app.playback.PlayQueueItem
+import com.selecttube.app.ui.common.LiquidGlassDestructivePillButton
+import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassTextField
 import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.WatchProgressViewModel
+import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
+import com.selecttube.app.ui.theme.tactileClickable
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +88,7 @@ fun LocalPlaylistScreen(
     onPlayBackground: (videoId: String, title: String, channelName: String, thumbnailUrl: String?) -> Unit,
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
@@ -96,61 +106,88 @@ fun LocalPlaylistScreen(
     }
 
     if (showRenameDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Rename Playlist") },
-            text = {
-                OutlinedTextField(
-                    value = renameInput,
-                    onValueChange = { renameInput = it },
-                    label = { Text("Playlist Name") },
-                    singleLine = true,
+            icon = Icons.Default.Edit,
+            title = "Rename Playlist",
+            buttons = {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { showRenameDialog = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = "Save",
+                        height = 42.dp,
+                        enabled = renameInput.isNotBlank(),
+                        onClick = {
+                            viewModel.renamePlaylist(renameInput)
+                            showRenameDialog = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
+        ) {
+            LiquidGlassTextField(
+                value = renameInput,
+                onValueChange = { renameInput = it },
+                placeholder = "Playlist name",
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    if (renameInput.isNotBlank()) {
                         viewModel.renamePlaylist(renameInput)
                         showRenameDialog = false
-                    },
-                    enabled = renameInput.isNotBlank(),
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
+                    }
+                },
+            )
+        }
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Playlist?") },
-            text = { Text("Are you sure you want to delete '${uiState.playlist?.name}'? This cannot be undone.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirm = false
-                        viewModel.deletePlaylist()
-                    },
+            icon = Icons.Default.Delete,
+            iconTint = colors.destructive,
+            title = "Delete Playlist?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Delete")
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { showDeleteConfirm = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassDestructivePillButton(
+                        text = "Delete",
+                        height = 42.dp,
+                        onClick = {
+                            showDeleteConfirm = false
+                            viewModel.deletePlaylist()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "Delete '${uiState.playlist?.name}'? This cannot be undone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
     Scaffold(
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
                 title = {
@@ -158,48 +195,61 @@ fun LocalPlaylistScreen(
                         text = uiState.playlist?.name ?: "Playlist",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp),
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 },
                 actions = {
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
-                        }
+                    Box(modifier = Modifier.padding(end = 8.dp)) {
+                        LiquidGlassIconButton(
+                            icon = Icons.Default.MoreVert,
+                            contentDescription = "More",
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            onClick = { showMenu = true },
+                        )
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
+                            containerColor = colors.glassSurfaceStrong,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Rename") },
+                                text = { Text("Rename", color = colors.textPrimary) },
                                 onClick = {
                                     showMenu = false
                                     renameInput = uiState.playlist?.name.orEmpty()
                                     showRenameDialog = true
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Edit, contentDescription = null)
+                                    Icon(Icons.Default.Edit, contentDescription = null, tint = colors.textSecondary)
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Delete Playlist") },
+                                text = { Text("Delete Playlist", color = colors.destructive) },
                                 onClick = {
                                     showMenu = false
                                     showDeleteConfirm = true
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Delete, contentDescription = null)
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = colors.destructive)
                                 },
                             )
                         }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = colors.surface0,
                 ),
             )
         },
@@ -211,36 +261,38 @@ fun LocalPlaylistScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp)
             }
         } else if (videos.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(32.dp),
+                    .padding(horizontal = 32.dp)
+                    .padding(bottom = 96.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.PlaylistPlay,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    LiquidGlassEmptyMedallion(
+                        icon = Icons.Default.PlaylistPlay,
+                        size = 72.dp,
+                        iconSize = 30.dp,
+                        iconTint = colors.textPrimary,
                     )
                     Text(
                         text = "Playlist is Empty",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
                     )
                     Text(
                         text = "Add videos by tapping the 3 dots (⋮) on any video or long-pressing a video card.",
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -249,9 +301,8 @@ fun LocalPlaylistScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(bottom = 112.dp),
             ) {
-                // Header Action Box
                 item(key = "header_actions") {
                     Column(
                         modifier = Modifier
@@ -260,16 +311,19 @@ fun LocalPlaylistScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = "${videos.size} videos",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "SAVED VIDEOS · ${videos.size}",
+                            style = SelectTubeTextStyles.SectionHeader,
+                            color = colors.textMuted,
                         )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Button(
+                            LiquidGlassPrimaryPillButton(
+                                text = "Play All",
+                                icon = Icons.Default.PlayArrow,
+                                height = 44.dp,
                                 onClick = {
                                     val queueItems = videos.map { v ->
                                         PlayQueueItem(
@@ -284,26 +338,24 @@ fun LocalPlaylistScreen(
                                     onPlayAll(queueItems)
                                 },
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Play All")
-                            }
+                            )
 
-                            OutlinedButton(
+                            LiquidGlassSecondaryPillButton(
+                                text = "Background",
+                                icon = Icons.Default.Headphones,
+                                height = 44.dp,
                                 onClick = {
-                                    val first = videos.firstOrNull() ?: return@OutlinedButton
+                                    val first = videos.firstOrNull() ?: return@LiquidGlassSecondaryPillButton
                                     onPlayBackground(first.videoId, first.title, first.channelName, first.thumbnailUrl)
                                 },
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Default.Headphones, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Background")
-                            }
+                            )
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    HorizontalDivider(
+                        thickness = SelectTubeSpacing.HairlineWidth,
+                        color = colors.hairline,
+                    )
                 }
 
                 itemsIndexed(videos, key = { _, v -> v.videoId }) { index, video ->
@@ -322,7 +374,11 @@ fun LocalPlaylistScreen(
                         },
                         onRemove = { viewModel.removeVideo(video.videoId) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                    HorizontalDivider(
+                        thickness = SelectTubeSpacing.HairlineWidth,
+                        color = colors.hairline,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
             }
         }
@@ -337,35 +393,40 @@ private fun LocalPlaylistVideoRow(
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val thumbShape = RoundedCornerShape(8.dp)
+    val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "$index",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(28.dp),
+            text = String.format(Locale.US, "%02d", index),
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = colors.textMuted,
+            modifier = Modifier.width(26.dp),
         )
 
-        // Thumbnail
         Box(
             modifier = Modifier
-                .width(110.dp)
+                .width(114.dp)
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(thumbShape, colors.hairline),
             contentAlignment = Alignment.Center,
         ) {
             if (!video.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -373,24 +434,22 @@ private fun LocalPlaylistVideoRow(
                     imageVector = Icons.Default.PlayCircleOutline,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textMuted,
                 )
             }
 
             if (video.durationSeconds > 0) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color.Black.copy(alpha = 0.85f),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp),
+                        .padding(4.dp)
+                        .liquidGlassVideoPill(badgeShape, showTopCaustic = false)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = formatDuration(video.durationSeconds),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = Color(0xFFF2F0EB),
                     )
                 }
             }
@@ -403,7 +462,8 @@ private fun LocalPlaylistVideoRow(
             Text(
                 text = video.title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -411,17 +471,21 @@ private fun LocalPlaylistVideoRow(
             Text(
                 text = video.channelName,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        IconButton(onClick = onRemove) {
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+        ) {
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = "Remove",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                tint = colors.textMuted,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -433,8 +497,8 @@ private fun formatDuration(durationSeconds: Long): String {
     val minutes = (durationSeconds % 3600) / 60
     val seconds = durationSeconds % 60
     return if (hours > 0) {
-        String.format("%d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format("%d:%02d", minutes, seconds)
+        String.format(Locale.US, "%d:%02d", minutes, seconds)
     }
 }
