@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.0
+- Rolled out the Liquid Glass design system app-wide across Feed, Search, Playlists, Channels, Add Channel/Playlist, Settings, Category Manager, Onboarding, and player overlays.
+- Added Fluid Glide tab rows, Liquid Glass category chip rows, glass pill buttons, drag handles, empty medallions, and morphing mini-player shell with live Haze backdrop blur.
+- Unified sheets, dialogs, controls, and HUD pills (speed dial, chapters, queue, gesture HUD, ended overlay, and update dialog) under shared Liquid Glass primitives.
+
 ## v1.3.0
 - Redesigned the bottom dock with a Fluid Glide liquid-glass expanding pill, spring physics, caustic specular highlights, and drag-scrubbing with haptics.
 - Added live Haze backdrop blur on Android 12+ (with frosted glass fallback on older devices).
