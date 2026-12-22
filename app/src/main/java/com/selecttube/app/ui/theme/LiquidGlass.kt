@@ -183,6 +183,67 @@ fun Modifier.liquidGlassShell(
 }
 
 /**
+ * Dark-calibrated Liquid Glass pill for live video overlays (top HUD pills, 2× speed pill,
+ * seek feedback, brightness/volume edge meters).
+ *
+ * Intentionally avoids Haze live capture over `TextureView` so 60/120/144Hz video playback
+ * stays completely stutter-free with zero surface-capture artifacts while retaining the exact
+ * smoked-obsidian lens fill, inner top sheen, directional specular rim, and razor-thin caustic glint.
+ */
+@Composable
+fun Modifier.liquidGlassVideoPill(
+    shape: Shape,
+    containerColor: Color = Color(0xA609090C),
+    borderWidth: Dp = 0.75.dp,
+    showTopCaustic: Boolean = true,
+): Modifier = this
+    .clip(shape)
+    .background(containerColor)
+    .background(
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.12f),
+            0.42f to Color.Transparent,
+        ),
+    )
+    .border(
+        width = borderWidth,
+        brush = Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.30f),
+            0.48f to Color.White.copy(alpha = 0.10f),
+            1.0f to Color.White.copy(alpha = 0.04f),
+        ),
+        shape = shape,
+    )
+    .then(
+        if (showTopCaustic) {
+            Modifier.drawWithContent {
+                drawContent()
+                val insetX = (size.height * 0.35f).coerceAtMost(size.width * 0.28f)
+                val lineStart = insetX
+                val lineEnd = size.width - insetX
+                if (lineEnd > lineStart + 6f) {
+                    val lineY = 0.85.dp.toPx()
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.5f to Color.White.copy(alpha = 0.48f),
+                            1.0f to Color.Transparent,
+                            startX = lineStart,
+                            endX = lineEnd,
+                        ),
+                        start = Offset(lineStart, lineY),
+                        end = Offset(lineEnd, lineY),
+                        strokeWidth = 0.9.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        } else {
+            Modifier
+        },
+    )
+
+/**
  * Morph-aware Liquid Glass shell for the unified PlayerSheet <-> MiniPlayer transition.
  *
  * - When `glassAlpha <= 0.005f` (expanded player): renders plain opaque `colors.surface0`
@@ -346,8 +407,10 @@ fun DrawScope.drawLiquidGlassPill(
     height: Float = size.height,
     maxStretchX: Float = 0.14f,
     maxSquashY: Float = 0.06f,
+    alpha: Float = 1f,
 ) {
-    if (width <= 1f || height <= 1f) return
+    val clampedAlpha = alpha.coerceIn(0f, 1f)
+    if (width <= 1f || height <= 1f || clampedAlpha <= 0.005f) return
 
     val speed = abs(velocityPxPerSec)
     val stretchX = (1f + (speed / 3600f).coerceIn(0f, maxStretchX)) * pressScale
@@ -367,8 +430,8 @@ fun DrawScope.drawLiquidGlassPill(
         // Translucent smoked-glass lens fill
         drawRoundRect(
             brush = Brush.verticalGradient(
-                0.0f to palette.pillFillTop,
-                1.0f to palette.pillFillBottom,
+                0.0f to palette.pillFillTop.copy(alpha = palette.pillFillTop.alpha * clampedAlpha),
+                1.0f to palette.pillFillBottom.copy(alpha = palette.pillFillBottom.alpha * clampedAlpha),
                 startY = top,
                 endY = top + height,
             ),
@@ -386,7 +449,9 @@ fun DrawScope.drawLiquidGlassPill(
             drawRoundRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.pillMotionGlow.copy(alpha = palette.pillMotionGlow.alpha * motionIntensity),
+                        palette.pillMotionGlow.copy(
+                            alpha = palette.pillMotionGlow.alpha * motionIntensity * clampedAlpha,
+                        ),
                         Color.Transparent,
                     ),
                     center = causticCenter,
@@ -401,9 +466,9 @@ fun DrawScope.drawLiquidGlassPill(
         // Crisp directional specular rim border
         drawRoundRect(
             brush = Brush.verticalGradient(
-                0.0f to palette.pillRimTop,
-                0.45f to palette.pillRimMid,
-                1.0f to palette.pillRimBottom,
+                0.0f to palette.pillRimTop.copy(alpha = palette.pillRimTop.alpha * clampedAlpha),
+                0.45f to palette.pillRimMid.copy(alpha = palette.pillRimMid.alpha * clampedAlpha),
+                1.0f to palette.pillRimBottom.copy(alpha = palette.pillRimBottom.alpha * clampedAlpha),
                 startY = top,
                 endY = top + height,
             ),
@@ -423,7 +488,9 @@ fun DrawScope.drawLiquidGlassPill(
             drawLine(
                 brush = Brush.horizontalGradient(
                     0.0f to Color.Transparent,
-                    glintCenterFraction to palette.pillSpecularLine,
+                    glintCenterFraction to palette.pillSpecularLine.copy(
+                        alpha = palette.pillSpecularLine.alpha * clampedAlpha,
+                    ),
                     1.0f to Color.Transparent,
                     startX = lineStart,
                     endX = lineEnd,

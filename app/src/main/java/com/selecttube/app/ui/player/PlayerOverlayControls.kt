@@ -1,7 +1,6 @@
 package com.selecttube.app.ui.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,7 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Fullscreen
@@ -20,22 +19,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
+import com.selecttube.app.ui.theme.tactileClickable
 
-private val OverlayPillBg = Color(0x8C000000) // 55% black
-private val OverlayPillShape = RoundedCornerShape(16.dp)
+private val OverlayPillBg = Color(0xA609090C) // Dark-calibrated smoked obsidian glass over live video
 
 /**
- * Unified top-overlay pill for video player controls (`CC`, `1x`, `Default`, `720p`, Queue badge, Fullscreen).
- * Strict `32.dp` height, `16.dp` pill radius, `12.dp` horizontal padding, `#8C000000` fill.
+ * Unified Liquid Glass top-overlay pill for video player controls
+ * (`CC`, `1x`, `Default`, `720p`, Queue badge, Fullscreen).
+ * Strict `32.dp` height, full `CircleShape` (`16.dp` radius), `12.dp` horizontal padding,
+ * specular rim + top caustic glint, and tactile spring press physics.
  */
 @Composable
 fun PlayerTopOverlayPill(
@@ -44,12 +47,21 @@ fun PlayerTopOverlayPill(
     containerColor: Color = OverlayPillBg,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier              = modifier
             .height(32.dp)
-            .clip(OverlayPillShape)
-            .background(containerColor)
-            .clickable(onClick = onClick)
+            .liquidGlassVideoPill(
+                shape = CircleShape,
+                containerColor = containerColor,
+            )
+            .tactileClickable(
+                pressedScale = 0.94f,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment     = Alignment.CenterVertically,
@@ -58,7 +70,8 @@ fun PlayerTopOverlayPill(
 }
 
 /**
- * Unified icon-only (or icon + label) top-overlay pill matching [PlayerTopOverlayPill] geometry.
+ * Unified icon-only (or icon + label) top-overlay Liquid Glass pill matching
+ * [PlayerTopOverlayPill] geometry.
  */
 @Composable
 fun PlayerTopOverlayIconPill(
