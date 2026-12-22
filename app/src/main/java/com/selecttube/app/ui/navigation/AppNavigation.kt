@@ -63,6 +63,8 @@ import com.selecttube.app.ui.player.PlayerViewModel
 import com.selecttube.app.ui.playlist.LocalPlaylistScreen
 import com.selecttube.app.ui.playlist.PlaylistScreen
 import com.selecttube.app.ui.search.SearchScreen
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.selecttube.app.ui.settings.SettingsScreen
 import com.selecttube.app.ui.settings.CategoryManagerScreen
 
@@ -123,6 +125,7 @@ fun AppNavigation(
     }
 
     CompositionLocalProvider(LocalPlayerCollapseProgress provides playerCollapseProgress) {
+        val appHazeState = rememberHazeState()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -131,7 +134,9 @@ fun AppNavigation(
             NavHost(
                 navController = navController,
                 startDestination = startRoute,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = appHazeState),
             ) {
                 composable(Screen.Onboarding.route) {
                     OnboardingScreen(
@@ -481,6 +486,7 @@ fun AppNavigation(
                         playerViewModel.collapsePlayer()
                         navController.navigate(Screen.Channel.createRoute(channelId, channelName))
                     },
+                    hazeState = appHazeState,
                 )
             }
         }

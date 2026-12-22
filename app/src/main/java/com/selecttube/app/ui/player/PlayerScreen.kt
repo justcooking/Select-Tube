@@ -98,6 +98,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.selecttube.app.ui.theme.LiquidGlassMiniProgressBar
+import com.selecttube.app.ui.theme.liquidGlassMorphShell
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -201,6 +204,7 @@ fun PlayerScreen(
     bottomBarOffset: androidx.compose.ui.unit.Dp = 0.dp,
     onNavigateBack: () -> Unit = { viewModel.collapsePlayer() },
     onChannelClick: (String, String) -> Unit = { _, _ -> },
+    hazeState: HazeState? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isExpanded by viewModel.isPlayerExpanded.collectAsStateWithLifecycle()
@@ -622,27 +626,10 @@ fun PlayerScreen(
                     .height(sheetHeight)
                     .offset { IntOffset(0, with(density) { currentSheetOffsetY.roundToPx() }) }
                     .padding(horizontal = metrics.horizontalInset)
-                    .then(
-                        if (isFloatingCapsule) {
-                            Modifier
-                                .shadow(
-                                    elevation = (8f * metrics.glassChromeAlpha).dp,
-                                    shape = capsuleShape,
-                                    clip = false,
-                                )
-                                .graphicsLayer {
-                                    clip = true
-                                    shape = capsuleShape
-                                }
-                                .background(Color(0xEB161618))
-                        } else {
-                            Modifier
-                                .graphicsLayer {
-                                    clip = true
-                                    shape = capsuleShape
-                                }
-                                .background(colors.surface0)
-                        },
+                    .liquidGlassMorphShell(
+                        shape = capsuleShape,
+                        glassAlpha = if (inFullscreenMode || isInPipMode) 0f else metrics.glassChromeAlpha,
+                        hazeState = hazeState,
                     )
             },
         ) {
@@ -669,23 +656,11 @@ fun PlayerScreen(
                         0f
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .align(Alignment.BottomCenter)
-                            .graphicsLayer { alpha = metrics.miniProgressAlpha }
-                            .background(colors.hairline),
-                    ) {
-                        if (progressFraction > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fraction = progressFraction)
-                                    .fillMaxHeight()
-                                    .background(colors.accent),
-                            )
-                        }
-                    }
+                    LiquidGlassMiniProgressBar(
+                        progress = progressFraction,
+                        alpha = metrics.miniProgressAlpha,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
 
                 // 3. Mini Player Controls Row (right of the 96dp preview inside 66dp capsule)
