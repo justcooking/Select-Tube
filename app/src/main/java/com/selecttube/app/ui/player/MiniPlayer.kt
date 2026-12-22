@@ -2,7 +2,6 @@ package com.selecttube.app.ui.player
 
 import android.view.LayoutInflater
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -58,20 +55,21 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.selecttube.app.R
 import com.selecttube.app.playback.PlaybackState
+import com.selecttube.app.ui.theme.LiquidGlassMiniProgressBar
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassMorphShell
 import com.selecttube.app.ui.theme.tactileClickable
-
-private val MiniPlayerSurfaceDark = Color(0xEB161618) // ~92% opacity high-contrast dark surface
-private val MiniPlayerBorderStroke = Color(0x1AFFFFFF)
+import dev.chrisbanes.haze.HazeState
 
 /**
- * Floating high-contrast dark industrial mini-player capsule.
+ * Floating Liquid Glass industrial mini-player capsule paired optically with FloatingDock.
  * Strict geometry: `66.dp` height, `14.dp` corner radius, `96.dp × 54.dp` (`8.dp` radius,
- * `6.dp` start/vertical margin) video preview rect, `#EB161618` fill, `1.dp` `#1AFFFFFF` border.
+ * `6.dp` start/vertical margin) video preview rect, Haze 1.7.2 live backdrop blur (Android 12+),
+ * directional specular rim, razor-thin top caustic glint, and luminous bottom progress hairline.
  */
 @Composable
 fun IndustrialMiniPlayerCapsule(
@@ -85,6 +83,7 @@ fun IndustrialMiniPlayerCapsule(
     onTogglePlayPause: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     videoPreviewSlot: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val colors = SelectTubeTheme.colors
@@ -97,10 +96,11 @@ fun IndustrialMiniPlayerCapsule(
         modifier = modifier
             .fillMaxWidth()
             .height(PlayerMorphConstants.MiniPlayerHeight)
-            .shadow(elevation = 8.dp, shape = capsuleShape, clip = false)
-            .clip(capsuleShape)
-            .background(MiniPlayerSurfaceDark)
-            .border(width = 1.dp, color = MiniPlayerBorderStroke, shape = capsuleShape)
+            .liquidGlassMorphShell(
+                shape = capsuleShape,
+                glassAlpha = 1f,
+                hazeState = hazeState,
+            )
             .tactileClickable(pressedScale = 0.985f, onClick = onExpand),
     ) {
         Row(
@@ -208,28 +208,15 @@ fun IndustrialMiniPlayerCapsule(
             }
         }
 
-        // Razor-thin 2dp warm-bone progress hairline clipped cleanly at the bottom edge
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .align(Alignment.BottomCenter)
-                .background(colors.hairline),
-        ) {
-            if (progress > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(colors.accent),
-                )
-            }
-        }
+        LiquidGlassMiniProgressBar(
+            progress = progress,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
 /**
- * Floating high-contrast mini-player capsule using TextureView-backed Media3 PlayerView.
+ * Floating Liquid Glass mini-player capsule using TextureView-backed Media3 PlayerView.
  */
 @Composable
 fun MiniPlayer(
@@ -239,6 +226,7 @@ fun MiniPlayer(
     onTogglePlayPause: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     val info = playbackState.playbackInfo ?: return
     val haptic = LocalHapticFeedback.current
@@ -275,6 +263,7 @@ fun MiniPlayer(
             onExpand          = onExpand,
             onTogglePlayPause = onTogglePlayPause,
             onClose           = onClose,
+            hazeState         = hazeState,
             modifier          = Modifier.draggable(
                 state         = draggableState,
                 orientation   = Orientation.Vertical,

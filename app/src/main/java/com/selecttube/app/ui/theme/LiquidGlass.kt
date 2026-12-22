@@ -3,13 +3,17 @@ package com.selecttube.app.ui.theme
 import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
@@ -175,6 +180,156 @@ fun Modifier.liquidGlassShell(
             ),
             shape = shape,
         )
+}
+
+/**
+ * Morph-aware Liquid Glass shell for the unified PlayerSheet <-> MiniPlayer transition.
+ *
+ * - When `glassAlpha <= 0.005f` (expanded player): renders plain opaque `colors.surface0`
+ *   with zero Haze GPU cost during video playback.
+ * - As `glassAlpha` ramps `0f -> 1f` (docking into the 66dp capsule): smoothly dissolves
+ *   from opaque `surface0` into calibrated Haze 1.7.2 live backdrop blur (matching FloatingDock),
+ *   directional specular rim, elevation shadow, and a razor-thin top caustic light catch.
+ */
+@Composable
+fun Modifier.liquidGlassMorphShell(
+    shape: Shape,
+    glassAlpha: Float,
+    hazeState: HazeState? = null,
+    blurRadius: Dp = 22.dp,
+    maxElevation: Dp = 16.dp,
+    borderWidth: Dp = 0.75.dp,
+): Modifier {
+    val colors = SelectTubeTheme.colors
+    val clampedAlpha = glassAlpha.coerceIn(0f, 1f)
+
+    if (clampedAlpha <= 0.005f) {
+        return this
+            .graphicsLayer {
+                clip = true
+                this.shape = shape
+            }
+            .background(colors.surface0)
+    }
+
+    val palette = rememberLiquidGlassPalette(colors)
+    val useLiveBlur = hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    val blurStyle = remember(colors.surface0, palette.blurTint, blurRadius) {
+        HazeStyle(
+            backgroundColor = colors.surface0,
+            tint = HazeTint(palette.blurTint),
+            blurRadius = blurRadius,
+            noiseFactor = 0.03f,
+        )
+    }
+
+    val backdropMod = if (useLiveBlur && hazeState != null) {
+        Modifier.hazeEffect(state = hazeState, style = blurStyle)
+    } else {
+        Modifier.background(palette.shellFallback)
+    }
+
+    val opaqueOverlayAlpha = (1f - clampedAlpha).coerceIn(0f, 1f)
+
+    return this
+        .shadow(
+            elevation = (maxElevation.value * clampedAlpha).dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.45f * clampedAlpha),
+            spotColor = Color.Black.copy(alpha = 0.55f * clampedAlpha),
+        )
+        .clip(shape)
+        .then(backdropMod)
+        .then(
+            if (opaqueOverlayAlpha > 0.005f) {
+                Modifier.background(colors.surface0.copy(alpha = opaqueOverlayAlpha))
+            } else {
+                Modifier
+            },
+        )
+        .background(
+            Brush.verticalGradient(
+                0.0f to palette.shellTopSheen.copy(alpha = palette.shellTopSheen.alpha * clampedAlpha),
+                0.30f to Color.Transparent,
+            ),
+        )
+        .border(
+            width = borderWidth,
+            brush = Brush.verticalGradient(
+                0.0f to palette.shellBorderTop.copy(alpha = palette.shellBorderTop.alpha * clampedAlpha),
+                0.5f to palette.shellBorderMid.copy(alpha = palette.shellBorderMid.alpha * clampedAlpha),
+                1.0f to palette.shellBorderBottom.copy(alpha = palette.shellBorderBottom.alpha * clampedAlpha),
+            ),
+            shape = shape,
+        )
+        .drawWithContent {
+            drawContent()
+            // Razor-thin top caustic light catch matching FloatingDock
+            val insetX = 18.dp.toPx()
+            val lineStart = insetX
+            val lineEnd = size.width - insetX
+            if (lineEnd > lineStart + 8f) {
+                val lineY = 0.9.dp.toPx()
+                val glintColor = palette.pillSpecularLine.copy(
+                    alpha = palette.pillSpecularLine.alpha * 0.72f * clampedAlpha,
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Transparent,
+                        0.32f to glintColor,
+                        0.68f to glintColor,
+                        1.0f to Color.Transparent,
+                        startX = lineStart,
+                        endX = lineEnd,
+                    ),
+                    start = Offset(lineStart, lineY),
+                    end = Offset(lineEnd, lineY),
+                    strokeWidth = 1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+}
+
+/**
+ * Razor-thin 2dp liquid-glass bottom progress hairline for the docked Mini-Player capsule,
+ * featuring a subtle luminous leading-edge specular tip in draw-phase Canvas.
+ */
+@Composable
+fun LiquidGlassMiniProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+) {
+    val colors = SelectTubeTheme.colors
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val trackColor = colors.hairline.copy(alpha = if (colors.isLight) 0.35f else 0.55f)
+    val fillColor = colors.accent
+    val tipGlowColor = if (colors.isLight) colors.accent else Color.White
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .graphicsLayer { this.alpha = alpha },
+    ) {
+        drawRect(color = trackColor)
+        val fillWidth = size.width * clampedProgress
+        if (fillWidth > 0.5f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.0f to fillColor.copy(alpha = 0.78f),
+                    0.85f to fillColor,
+                    1.0f to tipGlowColor,
+                    startX = 0f,
+                    endX = fillWidth,
+                ),
+                size = Size(fillWidth, size.height),
+            )
+        }
+    }
 }
 
 /**
