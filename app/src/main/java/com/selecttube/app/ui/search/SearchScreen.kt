@@ -1,10 +1,13 @@
 package com.selecttube.app.ui.search
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,16 +15,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,29 +46,37 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -76,13 +90,23 @@ import coil.compose.AsyncImage
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.domain.Channel
 import com.selecttube.app.ui.common.AddToPlaylistSheet
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.WatchProgressViewModel
-import com.selecttube.app.ui.theme.Brand500
-import com.selecttube.app.ui.theme.Brand700
-import com.selecttube.app.ui.theme.Brand900
+import com.selecttube.app.ui.theme.LiquidGlassPhysics
+import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.drawLiquidGlassPill
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
+import com.selecttube.app.ui.theme.pressScale
+import com.selecttube.app.ui.theme.rememberLiquidGlassPalette
+import com.selecttube.app.ui.theme.tactileClickable
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,12 +120,17 @@ fun SearchScreen(
     isCurrentlyPlaying: Boolean = false,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
+    val haptic = LocalHapticFeedback.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
     val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val listBottomPadding = navBarBottomInset + (if (isCurrentlyPlaying) 86.dp else 20.dp)
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
@@ -180,19 +209,35 @@ fun SearchScreen(
     }
 
     Scaffold(
-        containerColor = Brand900,
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Brand900,
-                    navigationIconContentColor = Color.White,
-                    titleContentColor = Color.White,
+                    containerColor = colors.surface0,
+                    navigationIconContentColor = colors.textPrimary,
+                    titleContentColor = colors.textPrimary,
                 ),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 12.dp, end = 4.dp)
+                            .size(40.dp)
+                            .liquidGlassShell(shape = CircleShape)
+                            .tactileClickable(
+                                pressedScale = 0.92f,
+                                role = Role.Button,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onNavigateBack()
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 },
@@ -200,9 +245,9 @@ fun SearchScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(end = 12.dp)
                             .height(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Brand700)
+                            .liquidGlassShell(shape = CircleShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
@@ -213,8 +258,8 @@ fun SearchScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = null,
-                                tint = Color(0xFFAAAAAA),
-                                modifier = Modifier.size(20.dp),
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(18.dp),
                             )
 
                             Spacer(modifier = Modifier.width(8.dp))
@@ -223,19 +268,21 @@ fun SearchScreen(
                                 if (state.query.isEmpty()) {
                                     Text(
                                         text = "Search allowed channels...",
-                                        color = Color(0xFF888888),
+                                        color = colors.textMuted,
                                         style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 BasicTextField(
                                     value = state.query,
                                     onValueChange = viewModel::onQueryChange,
                                     textStyle = TextStyle(
-                                        color = Color.White,
-                                        fontSize = 15.sp,
+                                        color = colors.textPrimary,
+                                        fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Normal,
                                     ),
-                                    cursorBrush = SolidColor(Color(0xFF2979FF)),
+                                    cursorBrush = SolidColor(colors.accent),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(
@@ -251,15 +298,27 @@ fun SearchScreen(
                             }
 
                             if (state.query.isNotEmpty()) {
-                                IconButton(
-                                    onClick = viewModel::clearQuery,
-                                    modifier = Modifier.size(24.dp),
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surface2)
+                                        .tactileClickable(
+                                            pressedScale = 0.90f,
+                                            role = Role.Button,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.clearQuery()
+                                            },
+                                        ),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
                                         contentDescription = "Clear",
-                                        tint = Color(0xFFAAAAAA),
-                                        modifier = Modifier.size(16.dp),
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(14.dp),
                                     )
                                 }
                             }
@@ -274,7 +333,7 @@ fun SearchScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Channel Filter Chips Bar
+            // Fluid Glide Liquid Glass Channel Filter Strip
             if (state.activeChannels.isNotEmpty()) {
                 ChannelFilterChipsBar(
                     channels = state.activeChannels,
@@ -288,7 +347,9 @@ fun SearchScreen(
                 when {
                     state.isLoading -> {
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = listBottomPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
@@ -296,50 +357,43 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFF2979FF),
-                                    strokeWidth = 3.dp,
+                                    color = colors.accent,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(28.dp),
                                 )
                                 Text(
                                     text = "Searching allowed channels...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFAAAAAA),
+                                    color = colors.textSecondary,
                                 )
                             }
                         }
                     }
 
                     state.hasSearched && state.results.isEmpty() -> {
-                        // Empty search results
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(32.dp),
+                                .padding(horizontal = 32.dp)
+                                .padding(bottom = listBottomPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(CircleShape)
-                                        .background(Brand700),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.SearchOff,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
-                                        tint = Color(0xFFAAAAAA),
-                                    )
-                                }
+                                LiquidGlassEmptyMedallion(
+                                    icon = Icons.Default.SearchOff,
+                                    size = 68.dp,
+                                    iconSize = 28.dp,
+                                    iconTint = colors.textMuted,
+                                )
 
                                 Text(
                                     text = "No matching videos found",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
 
                                 val filterDesc = if (state.selectedChannelId != null) {
@@ -352,62 +406,52 @@ fun SearchScreen(
                                 Text(
                                     text = filterDesc,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFAAAAAA),
+                                    color = colors.textSecondary,
                                     textAlign = TextAlign.Center,
                                 )
 
                                 if (state.selectedChannelId != null) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    TextButton(onClick = { viewModel.onChannelFilterSelected(null) }) {
-                                        Text(
-                                            text = "Search all allowed channels",
-                                            color = Color(0xFF2979FF),
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LiquidGlassSecondaryPillButton(
+                                        text = "Search all allowed channels",
+                                        height = 40.dp,
+                                        onClick = { viewModel.onChannelFilterSelected(null) },
+                                    )
                                 }
                             }
                         }
                     }
 
                     !state.hasSearched && state.query.isBlank() -> {
-                        // Initial landing prompt
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(32.dp),
+                                .padding(horizontal = 32.dp)
+                                .padding(bottom = listBottomPadding),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .clip(CircleShape)
-                                        .background(Brand700),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(36.dp),
-                                        tint = Color(0xFF2979FF),
-                                    )
-                                }
+                                LiquidGlassEmptyMedallion(
+                                    icon = Icons.Default.Search,
+                                    size = 72.dp,
+                                    iconSize = 30.dp,
+                                    iconTint = colors.textPrimary,
+                                )
 
                                 Text(
                                     text = "Search Allowed Channels",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = colors.textPrimary,
                                 )
 
                                 Text(
                                     text = "Type keywords or select a channel chip above to find videos strictly from your active allowed channels.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFAAAAAA),
+                                    color = colors.textSecondary,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -415,16 +459,15 @@ fun SearchScreen(
                     }
 
                     else -> {
-                        // Results list
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 8.dp),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
                         ) {
                             item {
                                 Text(
                                     text = "${state.results.size} result${if (state.results.size == 1) "" else "s"}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFAAAAAA),
+                                    color = colors.textMuted,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 )
                             }
@@ -462,87 +505,170 @@ fun SearchScreen(
     }
 }
 
+private data class SearchChannelChip(
+    val channelId: String?,
+    val label: String,
+    val avatarUrl: String?,
+)
+
+/**
+ * Fluid Glide Liquid Glass channel filter strip.
+ * Single recessed optical glass track with a draw-phase 2nd-order spring lens
+ * gliding smoothly between "All Channels" and individual channel chips.
+ */
 @Composable
 private fun ChannelFilterChipsBar(
     channels: List<Channel>,
     selectedChannelId: String?,
     onChannelSelected: (String?) -> Unit,
 ) {
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // "All Channels" Chip
-        item {
-            val isSelected = selectedChannelId == null
-            FilterChipItem(
-                label = "All Channels",
-                isSelected = isSelected,
-                avatarUrl = null,
-                onClick = { onChannelSelected(null) },
-            )
-        }
+    val colors = SelectTubeTheme.colors
+    val palette = rememberLiquidGlassPalette(colors)
+    val haptic = LocalHapticFeedback.current
+    val scrollState = rememberScrollState()
 
-        // Per-channel chips
-        items(channels, key = { it.channelId }) { channel ->
-            val isSelected = selectedChannelId == channel.channelId
-            FilterChipItem(
-                label = channel.name,
-                isSelected = isSelected,
-                avatarUrl = channel.thumbnailUrl,
-                onClick = {
-                    if (isSelected) onChannelSelected(null) else onChannelSelected(channel.channelId)
-                },
-            )
+    val items = remember(channels) {
+        buildList {
+            add(SearchChannelChip(channelId = null, label = "All Channels", avatarUrl = null))
+            channels.forEach { ch ->
+                add(SearchChannelChip(channelId = ch.channelId, label = ch.name, avatarUrl = ch.thumbnailUrl))
+            }
         }
     }
-}
 
-@Composable
-private fun FilterChipItem(
-    label: String,
-    isSelected: Boolean,
-    avatarUrl: String?,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (isSelected) Color.White else Brand700,
-        contentColor = if (isSelected) Color(0xFF0F0F0F) else Color.White,
-        modifier = Modifier
-            .height(34.dp)
-            .border(
-                width = 1.dp,
-                color = if (isSelected) Color.White else Color(0xFF26334D),
-                shape = RoundedCornerShape(20.dp),
-            ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        ) {
-            if (!avatarUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = avatarUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape),
-                    contentScale = ContentScale.Crop,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+    val selectedIndex = items.indexOfFirst { it.channelId == selectedChannelId }.coerceAtLeast(0)
+    val chipBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val pillLeftPx = remember { Animatable(0f) }
+    val pillWidthPx = remember { Animatable(0f) }
+    var hasInitialized by remember { mutableStateOf(false) }
+
+    val selectedBounds = chipBounds[selectedIndex]
+    LaunchedEffect(selectedIndex, selectedBounds) {
+        val (targetLeft, targetWidth) = selectedBounds ?: return@LaunchedEffect
+        if (!hasInitialized) {
+            pillLeftPx.snapTo(targetLeft)
+            pillWidthPx.snapTo(targetWidth)
+            hasInitialized = true
+        } else {
+            launch { pillLeftPx.animateTo(targetLeft, animationSpec = LiquidGlassPhysics.FluidGlideSpring) }
+            launch { pillWidthPx.animateTo(targetWidth, animationSpec = LiquidGlassPhysics.FluidGlideSpring) }
+            val viewport = scrollState.viewportSize
+            if (viewport > 0) {
+                val desiredScroll = (targetLeft + targetWidth * 0.5f - viewport * 0.5f)
+                    .toInt()
+                    .coerceIn(0, scrollState.maxValue)
+                launch { scrollState.animateScrollTo(desiredScroll) }
             }
+        }
+    }
 
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-            )
+    val labelStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 12.5.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.sp,
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .horizontalScroll(scrollState)
+                .height(40.dp)
+                .liquidGlassShell(
+                    shape = CircleShape,
+                    blurRadius = 18.dp,
+                    elevation = 0.dp,
+                )
+                .padding(4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(32.dp)
+                    .drawBehind {
+                        drawLiquidGlassPill(
+                            left = pillLeftPx.value,
+                            width = pillWidthPx.value,
+                            velocityPxPerSec = pillLeftPx.velocity,
+                            palette = palette,
+                            maxStretchX = 0.12f,
+                            maxSquashY = 0.05f,
+                        )
+                    },
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { index, chip ->
+                    val isSelected = index == selectedIndex
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val fgColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.accent else colors.textMuted,
+                        animationSpec = SelectTubeMotion.snappySpring(),
+                        label = "searchChipFg_$index",
+                    )
+                    val textScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.025f else 1f,
+                        animationSpec = LiquidGlassPhysics.ExpandSpring,
+                        label = "searchChipScale_$index",
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .onPlaced { coords ->
+                                chipBounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
+                            }
+                            .pressScale(interactionSource = interactionSource, pressedScale = 0.96f)
+                            .semantics { selected = isSelected }
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (chip.channelId != null && isSelected) {
+                                        onChannelSelected(null)
+                                    } else {
+                                        onChannelSelected(chip.channelId)
+                                    }
+                                },
+                            )
+                            .padding(
+                                start = if (!chip.avatarUrl.isNullOrBlank()) 8.dp else 14.dp,
+                                end = 14.dp,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!chip.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = chip.avatarUrl,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .hairlineBorder(CircleShape, colors.hairline),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+
+                        Text(
+                            text = chip.label,
+                            style = labelStyle,
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = textScale
+                                scaleY = textScale
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -556,6 +682,9 @@ private fun SearchResultCard(
     onChannelClick: () -> Unit,
     onMoreOptions: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val thumbShape = RoundedCornerShape(10.dp)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -570,14 +699,17 @@ private fun SearchResultCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Brand700),
+                .clip(thumbShape)
+                .background(colors.surface1)
+                .hairlineBorder(thumbShape, colors.hairline),
         ) {
             if (!video.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = video.thumbnailUrl,
                     contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize().alpha(if (progress?.isWatched == true) 0.68f else 1f),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (progress?.isWatched == true) 0.68f else 1f),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -588,27 +720,29 @@ private fun SearchResultCard(
                     Icon(
                         imageVector = Icons.Default.PlayCircleOutline,
                         contentDescription = null,
-                        tint = Color(0xFFAAAAAA),
+                        tint = colors.textMuted,
                         modifier = Modifier.size(48.dp),
                     )
                 }
             }
 
-            // Duration badge at bottom right
+            // Liquid Glass duration badge at bottom right
             if (video.durationSeconds > 0) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(4.dp),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp),
+                        .padding(8.dp)
+                        .liquidGlassVideoPill(
+                            shape = RoundedCornerShape(6.dp),
+                            showTopCaustic = false,
+                        )
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = formatDuration(video.durationSeconds),
-                        color = Color.White,
+                        color = Color(0xFFF2F0EB),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -622,12 +756,13 @@ private fun SearchResultCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) {
-            // Channel Avatar (clickable)
+            // Monochrome Channel Avatar (clickable)
             Box(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Brand500)
+                    .background(colors.surface2)
+                    .hairlineBorder(CircleShape, colors.hairline)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, radius = 18.dp),
@@ -637,8 +772,8 @@ private fun SearchResultCard(
             ) {
                 Text(
                     text = video.channelName.take(1).uppercase(),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                 )
             }
@@ -646,10 +781,9 @@ private fun SearchResultCard(
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                // Title
                 Text(
                     text = video.title,
-                    color = Color.White,
+                    color = colors.textPrimary,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -659,14 +793,13 @@ private fun SearchResultCard(
 
                 Spacer(modifier = Modifier.height(3.dp))
 
-                // Channel Name & upload date
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = video.channelName,
-                        color = Color(0xFFAAAAAA),
+                        color = colors.textSecondary,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -680,12 +813,12 @@ private fun SearchResultCard(
                     if (!video.uploadDateText.isNullOrBlank()) {
                         Text(
                             text = "•",
-                            color = Color(0xFFAAAAAA),
+                            color = colors.textMuted,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
                             text = video.uploadDateText,
-                            color = Color(0xFFAAAAAA),
+                            color = colors.textSecondary,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                         )
@@ -700,7 +833,7 @@ private fun SearchResultCard(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "More options",
-                    tint = Color(0xFFAAAAAA),
+                    tint = colors.textMuted,
                     modifier = Modifier.size(20.dp),
                 )
             }
