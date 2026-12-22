@@ -109,6 +109,9 @@ import com.selecttube.app.ui.common.DockDestination
 import com.selecttube.app.ui.common.FloatingDock
 import com.selecttube.app.ui.common.LiquidGlassChipItem
 import com.selecttube.app.ui.common.LiquidGlassChipRow
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.SelectTubeNavRail
 import com.selecttube.app.ui.common.SelectTubeTabRow
 import com.selecttube.app.ui.common.ShimmerVideoCard
@@ -1241,39 +1244,28 @@ private fun PlaylistsFeedView(
         Row(
             modifier              = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(
+            LiquidGlassPrimaryPillButton(
+                text     = "New Playlist",
+                icon     = Icons.Default.Add,
                 onClick  = onCreateLocalPlaylist,
-                colors   = ButtonDefaults.buttonColors(
-                    containerColor = colors.accent,
-                    contentColor   = colors.onAccent,
-                ),
-                shape    = RoundedCornerShape(SelectTubeRadius.Input),
                 modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("New Playlist")
-            }
-            OutlinedButton(
+            )
+            LiquidGlassSecondaryPillButton(
+                text     = "YouTube",
+                icon     = Icons.Default.Add,
                 onClick  = onAddPlaylist,
-                border   = BorderStroke(SelectTubeSpacing.HairlineWidth, colors.hairlineStrong),
-                colors   = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
-                shape    = RoundedCornerShape(SelectTubeRadius.Input),
                 modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("YouTube")
-            }
+            )
         }
 
         if (!hasAny) {
             Box(
                 modifier         = Modifier
                     .fillMaxSize()
+                    .padding(bottom = bottomPadding)
                     .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1281,11 +1273,11 @@ private fun PlaylistsFeedView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector        = Icons.Default.PlaylistPlay,
-                        contentDescription = null,
-                        modifier           = Modifier.size(56.dp),
-                        tint               = colors.textMuted,
+                    LiquidGlassEmptyMedallion(
+                        icon     = Icons.Default.PlaylistPlay,
+                        size     = 72.dp,
+                        iconSize = 30.dp,
+                        iconTint = colors.textPrimary,
                     )
                     Text(
                         text  = when (selectedFilter) {
