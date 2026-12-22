@@ -1,7 +1,8 @@
 package com.selecttube.app.ui.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,22 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,10 +32,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.selecttube.app.data.db.LocalPlaylistWithCount
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,57 +56,74 @@ fun AddToPlaylistSheet(
     onCreatePlaylist: (name: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
+    val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
 
     if (showCreateDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = {
                 showCreateDialog = false
                 newPlaylistName = ""
             },
-            title = { Text("New Playlist") },
-            text = {
-                OutlinedTextField(
-                    value = newPlaylistName,
-                    onValueChange = { newPlaylistName = it },
-                    label = { Text("Playlist Title") },
-                    singleLine = true,
+            icon = Icons.Default.PlaylistAdd,
+            title = "New Playlist",
+            buttons = {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val name = newPlaylistName.trim()
-                        if (name.isNotBlank()) {
-                            onCreatePlaylist(name)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = {
                             showCreateDialog = false
                             newPlaylistName = ""
-                        }
-                    },
-                    enabled = newPlaylistName.isNotBlank(),
-                ) {
-                    Text("Create & Add")
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = "Create & Add",
+                        height = 42.dp,
+                        enabled = newPlaylistName.isNotBlank(),
+                        onClick = {
+                            val name = newPlaylistName.trim()
+                            if (name.isNotBlank()) {
+                                onCreatePlaylist(name)
+                                showCreateDialog = false
+                                newPlaylistName = ""
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    showCreateDialog = false
-                    newPlaylistName = ""
-                }) {
-                    Text("Cancel")
-                }
-            },
-        )
+        ) {
+            LiquidGlassTextField(
+                value = newPlaylistName,
+                onValueChange = { newPlaylistName = it },
+                placeholder = "Playlist title",
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    val name = newPlaylistName.trim()
+                    if (name.isNotBlank()) {
+                        onCreatePlaylist(name)
+                        showCreateDialog = false
+                        newPlaylistName = ""
+                    }
+                },
+            )
+        }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        containerColor = colors.glassSurfaceStrong,
+        contentColor = colors.textPrimary,
+        dragHandle = { LiquidGlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -113,24 +135,27 @@ fun AddToPlaylistSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Save to playlist",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    text = "SAVE TO PLAYLIST",
+                    style = SelectTubeTextStyles.SectionHeader,
+                    color = colors.textMuted,
                 )
 
-                TextButton(onClick = { showCreateDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("New playlist", modifier = Modifier.padding(start = 4.dp))
-                }
+                LiquidGlassSecondaryPillButton(
+                    text = "New",
+                    icon = Icons.Default.Add,
+                    height = 34.dp,
+                    onClick = { showCreateDialog = true },
+                )
             }
 
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                thickness = SelectTubeSpacing.HairlineWidth,
+                color = colors.hairline,
             )
 
             if (playlists.isEmpty()) {
@@ -139,23 +164,25 @@ fun AddToPlaylistSheet(
                         .fillMaxWidth()
                         .padding(vertical = 32.dp, horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.PlaylistAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    LiquidGlassEmptyMedallion(
+                        icon = Icons.Default.PlaylistAdd,
+                        size = 64.dp,
+                        iconSize = 26.dp,
+                        iconTint = colors.textPrimary,
                     )
                     Text(
                         text = "No custom playlists yet",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                     )
-                    Button(onClick = { showCreateDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Create your first playlist", modifier = Modifier.padding(start = 6.dp))
-                    }
+                    LiquidGlassPrimaryPillButton(
+                        text = "Create your first playlist",
+                        icon = Icons.Default.Add,
+                        height = 42.dp,
+                        onClick = { showCreateDialog = true },
+                    )
                 }
             } else {
                 LazyColumn(
@@ -168,8 +195,11 @@ fun AddToPlaylistSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onTogglePlaylist(playlist.id) }
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                                .tactileClickable(pressedScale = 0.98f) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePlaylist(playlist.id)
+                                }
+                                .padding(horizontal = 20.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -178,19 +208,37 @@ fun AddToPlaylistSheet(
                                     text = playlist.name,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${playlist.videoCount} videos",
+                                    text = "${playlist.videoCount} video${if (playlist.videoCount == 1) "" else "s"}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.textSecondary,
                                 )
                             }
-                            Checkbox(
-                                checked = isAssigned,
-                                onCheckedChange = { onTogglePlaylist(playlist.id) },
-                            )
+                            Spacer(modifier = Modifier.size(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isAssigned) colors.accent else colors.surface2)
+                                    .hairlineBorder(
+                                        shape = CircleShape,
+                                        color = if (isAssigned) colors.accent else colors.hairlineStrong,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isAssigned) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected",
+                                        tint = colors.onAccent,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -199,12 +247,14 @@ fun AddToPlaylistSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                Button(onClick = onDismiss) {
-                    Text("Done")
-                }
+                LiquidGlassPrimaryPillButton(
+                    text = "Done",
+                    height = 42.dp,
+                    onClick = onDismiss,
+                )
             }
         }
     }

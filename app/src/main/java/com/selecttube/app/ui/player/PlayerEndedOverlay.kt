@@ -31,7 +31,7 @@ import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTheme
-import com.selecttube.app.ui.theme.liquidGlass
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
 import com.selecttube.app.ui.theme.tactileClickable
 
 /**
@@ -52,7 +52,7 @@ fun PlayerEndedOverlay(
     val pillShape = RoundedCornerShape(SelectTubeRadius.Pill)
 
     Box(
-        modifier         = modifier
+        modifier = modifier
             .fillMaxSize()
             .background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -65,10 +65,10 @@ fun PlayerEndedOverlay(
                     .build()
             }
             AsyncImage(
-                model              = req,
+                model = req,
                 contentDescription = title,
-                contentScale       = ContentScale.Crop,
-                modifier           = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -79,30 +79,33 @@ fun PlayerEndedOverlay(
                 .background(Color.Black.copy(alpha = 0.56f)),
         )
 
-        // Centered liquid-glass Replay button
+        // Centered optical liquid-glass Replay pill
         Row(
-            modifier              = Modifier
-                .liquidGlass(shape = pillShape)
-                .tactileClickable {
+            modifier = Modifier
+                .liquidGlassVideoPill(
+                    shape = pillShape,
+                    showTopCaustic = true,
+                )
+                .tactileClickable(pressedScale = 0.94f) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onReplay()
                 }
-                .padding(horizontal = 20.dp, vertical = 11.dp),
-            verticalAlignment     = Alignment.CenterVertically,
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector        = Icons.Default.Replay,
+                imageVector = Icons.Default.Replay,
                 contentDescription = "Replay video",
-                tint               = Color(0xFFF2F0EB),
-                modifier           = Modifier.size(20.dp),
+                tint = Color(0xFFF2F0EB),
+                modifier = Modifier.size(20.dp),
             )
             Text(
-                text       = "Replay",
-                style      = MaterialTheme.typography.labelLarge,
-                fontSize   = 13.sp,
+                text = "Replay",
+                style = MaterialTheme.typography.labelLarge,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
-                color      = Color(0xFFF2F0EB),
+                color = Color(0xFFF2F0EB),
             )
         }
     }
@@ -115,8 +118,8 @@ private fun PlayerEndedOverlayPreview() {
         Box(modifier = Modifier.size(width = 360.dp, height = 202.dp)) {
             PlayerEndedOverlay(
                 thumbnailUrl = null,
-                title        = "Sample Video",
-                onReplay     = {},
+                title = "Sample Video",
+                onReplay = {},
             )
         }
     }

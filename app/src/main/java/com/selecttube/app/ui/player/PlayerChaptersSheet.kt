@@ -21,11 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,17 +40,21 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.selecttube.app.data.youtube.ChapterInfo
+import com.selecttube.app.ui.common.LiquidGlassDragHandle
+import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.theme.SelectTubeMotion
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.liquidGlassVideoPill
 import com.selecttube.app.ui.theme.tactileClickable
 import java.util.Locale
 
 /**
- * Pure monochrome chapters modal sheet with hairline-framed cards,
+ * Pure monochrome Liquid Glass chapters modal sheet with hairline-framed cards,
  * tabular chapter indices (01 / 09), and tactile press physics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,50 +79,46 @@ internal fun PlayerChaptersSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState       = sheetState,
-        containerColor   = colors.surface1,
-        contentColor     = colors.textPrimary,
-        dragHandle       = null,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong,
+        contentColor = colors.textPrimary,
+        dragHandle = { LiquidGlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(top = 16.dp, bottom = 12.dp),
+                .padding(top = 6.dp, bottom = 12.dp),
         ) {
             Row(
-                modifier          = Modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text  = "CHAPTERS · ${String.format(Locale.US, "%02d", chapters.size)}",
+                    text = "CHAPTERS · ${String.format(Locale.US, "%02d", chapters.size)}",
                     style = SelectTubeTextStyles.SectionHeader,
                     color = colors.textMuted,
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                IconButton(
-                    onClick  = onDismiss,
-                    modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Close,
-                        contentDescription = "Close chapters",
-                        tint               = colors.textMuted,
-                        modifier           = Modifier.size(18.dp),
-                    )
-                }
+                LiquidGlassIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close chapters",
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                    onClick = onDismiss,
+                )
             }
 
             HorizontalDivider(
                 thickness = SelectTubeSpacing.HairlineWidth,
-                color     = colors.hairline,
-                modifier  = Modifier.padding(bottom = 12.dp),
+                color = colors.hairline,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
             )
 
             LazyColumn(
-                modifier            = Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 440.dp)
                     .padding(horizontal = 16.dp),
@@ -136,26 +133,34 @@ internal fun PlayerChaptersSheet(
                     val thumbShape = RoundedCornerShape(SelectTubeRadius.Input)
                     val badgeShape = RoundedCornerShape(SelectTubeRadius.Badge)
 
-                    Surface(
-                        shape    = cardShape,
-                        color    = if (isCurrent) colors.surface3 else colors.surface2.copy(alpha = 0.65f),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .hairlineBorder(
-                                shape = cardShape,
-                                color = if (isCurrent) colors.hairlineStrong else colors.hairline,
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.liquidGlassShell(
+                                        shape = cardShape,
+                                        blurRadius = 18.dp,
+                                        elevation = 0.dp,
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(cardShape)
+                                        .background(colors.surface2.copy(alpha = 0.50f))
+                                        .hairlineBorder(shape = cardShape, color = colors.hairline)
+                                }
                             )
-                            .tactileClickable {
+                            .tactileClickable(pressedScale = 0.98f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectChapter(chapter)
                             },
                     ) {
                         Row(
-                            modifier          = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
-                                modifier         = Modifier
+                                modifier = Modifier
                                     .size(width = 104.dp, height = 58.dp)
                                     .clip(thumbShape)
                                     .background(Color.Black)
@@ -170,24 +175,26 @@ internal fun PlayerChaptersSheet(
                                             .build()
                                     }
                                     AsyncImage(
-                                        model              = req,
+                                        model = req,
                                         contentDescription = chapter.title,
-                                        contentScale       = ContentScale.Crop,
-                                        modifier           = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
-                                Surface(
-                                    color    = Color(0xD909090B),
-                                    shape    = badgeShape,
+                                Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(4.dp),
+                                        .padding(4.dp)
+                                        .liquidGlassVideoPill(
+                                            shape = badgeShape,
+                                            showTopCaustic = false,
+                                        )
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
                                 ) {
                                     Text(
-                                        text     = formatPlayerTime(chapter.startSeconds * 1000L),
-                                        style    = MaterialTheme.typography.labelSmall,
-                                        color    = Color(0xFFF2F0EB),
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                        text = formatPlayerTime(chapter.startSeconds * 1000L),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFF2F0EB),
                                     )
                                 }
                             }
@@ -196,15 +203,15 @@ internal fun PlayerChaptersSheet(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text  = String.format(Locale.US, "%02d / %02d", index + 1, chapters.size),
+                                    text = String.format(Locale.US, "%02d / %02d", index + 1, chapters.size),
                                     style = SelectTubeTextStyles.SectionHeader,
                                     color = if (isCurrent) colors.accent else colors.textMuted,
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text     = chapter.title,
-                                    style    = MaterialTheme.typography.titleSmall,
-                                    color    = colors.textPrimary,
+                                    text = chapter.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -216,7 +223,7 @@ internal fun PlayerChaptersSheet(
                                         if (chapterDurationSec > 0L) append(formatPlayerTime(chapterDurationSec * 1000L))
                                     }
                                     Text(
-                                        text  = meta,
+                                        text = meta,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isCurrent) colors.textPrimary else colors.textSecondary,
                                     )

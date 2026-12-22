@@ -1,7 +1,6 @@
 package com.selecttube.app.ui.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,17 +53,20 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.playback.SleepTimerInfo
+import com.selecttube.app.ui.common.LiquidGlassDragHandle
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
 import com.selecttube.app.ui.theme.tactileClickable
 import java.util.Locale
 
 /**
- * Monochrome inline queue preview card shown in portrait player mode.
- * Outer container uses `20.dp` corner radius and `16.dp` internal padding.
+ * Monochrome Liquid Glass inline queue preview card shown in portrait player mode.
  */
 @Composable
 internal fun PlayerQueueSection(
@@ -91,20 +93,22 @@ internal fun PlayerQueueSection(
     }
     val cardShape = RoundedCornerShape(20.dp)
 
-    Surface(
-        shape    = cardShape,
-        color    = colors.surface1,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .hairlineBorder(shape = cardShape, color = colors.hairline),
+            .liquidGlassShell(
+                shape = cardShape,
+                blurRadius = 20.dp,
+                elevation = 0.dp,
+            ),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                modifier          = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text  = "QUEUE",
+                    text = "QUEUE",
                     style = SelectTubeTextStyles.SectionHeader,
                     color = colors.textMuted,
                 )
@@ -115,7 +119,7 @@ internal fun PlayerQueueSection(
                     "${queue.size}"
                 }
                 Text(
-                    text  = countBadge,
+                    text = countBadge,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textPrimary,
                 )
@@ -123,7 +127,7 @@ internal fun PlayerQueueSection(
                 if (queue.size > 1) {
                     TextButton(onClick = onClearQueue) {
                         Text(
-                            text  = "Clear",
+                            text = "Clear",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.destructive,
                         )
@@ -133,36 +137,35 @@ internal fun PlayerQueueSection(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Unified 34dp pill chips (Shuffle, Sleep, Save)
             Row(
-                modifier              = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QueuePillButton(
-                    icon    = Icons.Default.Shuffle,
-                    label   = "Shuffle",
+                    icon = Icons.Default.Shuffle,
+                    label = "Shuffle",
                     enabled = upcomingCount >= 2,
-                    active  = false,
+                    active = false,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onShuffleQueue()
                     },
                 )
                 QueuePillButton(
-                    icon    = Icons.Default.Bedtime,
-                    label   = formatSleepTimer(sleepTimer),
+                    icon = Icons.Default.Bedtime,
+                    label = formatSleepTimer(sleepTimer),
                     enabled = true,
-                    active  = sleepTimer.isActive,
+                    active = sleepTimer.isActive,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenSleepTimer()
                     },
                 )
                 QueuePillButton(
-                    icon    = Icons.Default.PlaylistAdd,
-                    label   = "Save",
+                    icon = Icons.Default.PlaylistAdd,
+                    label = "Save",
                     enabled = true,
-                    active  = false,
+                    active = false,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSaveAsPlaylist()
@@ -184,17 +187,17 @@ internal fun PlayerQueueSection(
                 val isCurrent = actualIdx == currentQueueIndex
                 val isPlayed = currentQueueIndex >= 0 && actualIdx < currentQueueIndex
                 QueueRowItem(
-                    index     = actualIdx,
-                    item      = item,
+                    index = actualIdx,
+                    item = item,
                     isCurrent = isCurrent,
-                    isPlayed  = isPlayed,
+                    isPlayed = isPlayed,
                     isPlaying = isPlaying,
-                    isEnded   = isCurrent && isEnded,
-                    onClick   = {
+                    isEnded = isCurrent && isEnded,
+                    onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onPlayItem(actualIdx)
                     },
-                    onRemove  = if (!isCurrent) {
+                    onRemove = if (!isCurrent) {
                         { onRemoveItem(actualIdx) }
                     } else null,
                 )
@@ -203,11 +206,11 @@ internal fun PlayerQueueSection(
             if (queue.size > 4) {
                 Spacer(modifier = Modifier.height(6.dp))
                 TextButton(
-                    onClick  = onOpenFullQueue,
+                    onClick = onOpenFullQueue,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Text(
-                        text  = "VIEW ALL ${queue.size} VIDEOS",
+                        text = "VIEW ALL ${queue.size} VIDEOS",
                         style = SelectTubeTextStyles.SectionHeader,
                         color = colors.textPrimary,
                     )
@@ -218,7 +221,7 @@ internal fun PlayerQueueSection(
 }
 
 /**
- * Full monochrome Queue ModalBottomSheet.
+ * Full monochrome Liquid Glass Queue ModalBottomSheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -247,19 +250,19 @@ internal fun PlayerQueueBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState       = sheetState,
-        containerColor   = colors.surface1,
-        contentColor     = colors.textPrimary,
-        dragHandle       = null,
+        sheetState = sheetState,
+        containerColor = colors.glassSurfaceStrong,
+        contentColor = colors.textPrimary,
+        dragHandle = { LiquidGlassDragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(top = 16.dp, bottom = 12.dp),
+                .padding(top = 6.dp, bottom = 12.dp),
         ) {
             Row(
-                modifier          = Modifier
+                modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -270,7 +273,7 @@ internal fun PlayerQueueBottomSheet(
                     "QUEUE · ${queue.size}"
                 }
                 Text(
-                    text  = badge,
+                    text = badge,
                     style = SelectTubeTextStyles.SectionHeader,
                     color = colors.textMuted,
                 )
@@ -278,56 +281,52 @@ internal fun PlayerQueueBottomSheet(
                 if (queue.size > 1) {
                     TextButton(onClick = onClearQueue) {
                         Text(
-                            text  = "Clear",
+                            text = "Clear",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.destructive,
                         )
                     }
                 }
-                IconButton(
-                    onClick  = onDismiss,
-                    modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Close,
-                        contentDescription = "Close queue",
-                        tint               = colors.textMuted,
-                        modifier           = Modifier.size(18.dp),
-                    )
-                }
+                LiquidGlassIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close queue",
+                    size = 36.dp,
+                    iconSize = 17.dp,
+                    onClick = onDismiss,
+                )
             }
 
             Row(
-                modifier              = Modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QueuePillButton(
-                    icon    = Icons.Default.Shuffle,
-                    label   = "Shuffle",
+                    icon = Icons.Default.Shuffle,
+                    label = "Shuffle",
                     enabled = upcomingCount >= 2,
-                    active  = false,
+                    active = false,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onShuffleQueue()
                     },
                 )
                 QueuePillButton(
-                    icon    = Icons.Default.Bedtime,
-                    label   = formatSleepTimer(sleepTimer),
+                    icon = Icons.Default.Bedtime,
+                    label = formatSleepTimer(sleepTimer),
                     enabled = true,
-                    active  = sleepTimer.isActive,
+                    active = sleepTimer.isActive,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenSleepTimer()
                     },
                 )
                 QueuePillButton(
-                    icon    = Icons.Default.PlaylistAdd,
-                    label   = "Save",
+                    icon = Icons.Default.PlaylistAdd,
+                    label = "Save",
                     enabled = queue.isNotEmpty(),
-                    active  = false,
+                    active = false,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSaveAsPlaylist()
@@ -337,26 +336,26 @@ internal fun PlayerQueueBottomSheet(
 
             HorizontalDivider(
                 thickness = SelectTubeSpacing.HairlineWidth,
-                color     = colors.hairline,
-                modifier  = Modifier.padding(vertical = 8.dp),
+                color = colors.hairline,
+                modifier = Modifier.padding(vertical = 8.dp),
             )
 
             if (queue.isEmpty()) {
                 Column(
-                    modifier            = Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector        = Icons.Default.QueueMusic,
-                        contentDescription = null,
-                        tint               = colors.textMuted,
-                        modifier           = Modifier.size(40.dp),
+                    LiquidGlassEmptyMedallion(
+                        icon = Icons.Default.QueueMusic,
+                        size = 64.dp,
+                        iconSize = 26.dp,
+                        iconTint = colors.textMuted,
                     )
                     Text(
-                        text  = "Queue is empty",
+                        text = "Queue is empty",
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary,
                     )
@@ -366,7 +365,7 @@ internal fun PlayerQueueBottomSheet(
                     initialFirstVisibleItemIndex = currentQueueIndex.coerceIn(0, queue.lastIndex),
                 )
                 LazyColumn(
-                    state    = listState,
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
@@ -376,18 +375,18 @@ internal fun PlayerQueueBottomSheet(
                         val isCurrent = index == currentQueueIndex
                         val isPlayed = currentQueueIndex >= 0 && index < currentQueueIndex
                         QueueRowItem(
-                            index     = index,
-                            item      = item,
+                            index = index,
+                            item = item,
                             isCurrent = isCurrent,
-                            isPlayed  = isPlayed,
+                            isPlayed = isPlayed,
                             isPlaying = isPlaying,
-                            isEnded   = isCurrent && isEnded,
-                            onClick   = {
+                            isEnded = isCurrent && isEnded,
+                            onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayIndex(index)
                                 onDismiss()
                             },
-                            onRemove  = if (!isCurrent) {
+                            onRemove = if (!isCurrent) {
                                 { onRemoveIndex(index) }
                             } else null,
                         )
@@ -398,10 +397,6 @@ internal fun PlayerQueueBottomSheet(
     }
 }
 
-/**
- * Unified 34dp pill chip for Queue utilities (Shuffle, Sleep, Save).
- * Uses clean flat surface + standard Material disabled alpha (`0.38f` white) when disabled.
- */
 @Composable
 private fun QueuePillButton(
     icon: ImageVector,
@@ -411,42 +406,44 @@ private fun QueuePillButton(
     onClick: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
-    val shape = RoundedCornerShape(50)
-    val bg = when {
-        active  -> colors.accent
-        enabled -> Color(0xFF1A1A1A)
-        else    -> Color(0xFF161618)
-    }
     val fg = when {
-        active  -> colors.onAccent
+        active -> colors.onAccent
         enabled -> colors.textPrimary
-        else    -> Color.White.copy(alpha = 0.38f)
+        else -> colors.textMuted.copy(alpha = 0.55f)
+    }
+
+    val baseModifier = if (active) {
+        Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(colors.accent)
+    } else {
+        Modifier
+            .height(34.dp)
+            .liquidGlassShell(
+                shape = CircleShape,
+                blurRadius = 14.dp,
+                elevation = 0.dp,
+            )
     }
 
     Row(
-        modifier              = Modifier
-            .height(34.dp)
-            .clip(shape)
-            .background(bg)
-            .then(
-                if (!active) Modifier.border(1.dp, Color(0x14FFFFFF), shape)
-                else Modifier
-            )
-            .tactileClickable(enabled = enabled, onClick = onClick)
+        modifier = baseModifier
+            .tactileClickable(enabled = enabled, pressedScale = 0.95f, onClick = onClick)
             .padding(horizontal = 12.dp),
-        verticalAlignment     = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            imageVector        = icon,
+            imageVector = icon,
             contentDescription = label,
-            tint               = fg,
-            modifier           = Modifier.size(15.dp),
+            tint = fg,
+            modifier = Modifier.size(15.dp),
         )
         Text(
-            text     = label,
-            style    = MaterialTheme.typography.labelSmall,
-            color    = fg,
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
             maxLines = 1,
             softWrap = false,
         )
@@ -469,40 +466,45 @@ private fun QueueRowItem(
     val thumbShape = RoundedCornerShape(6.dp)
 
     Row(
-        modifier          = Modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(rowShape)
-            .background(if (isCurrent) Color(0xFF1A1A1A) else Color.Transparent)
             .then(
-                if (isCurrent) Modifier.border(1.dp, Color(0x14FFFFFF), rowShape)
-                else Modifier
+                if (isCurrent) {
+                    Modifier.liquidGlassShell(
+                        shape = rowShape,
+                        blurRadius = 14.dp,
+                        elevation = 0.dp,
+                    )
+                } else {
+                    Modifier.clip(rowShape)
+                }
             )
-            .tactileClickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier         = Modifier.width(24.dp),
+            modifier = Modifier.width(24.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (isCurrent) {
                 Icon(
-                    imageVector        = when {
-                        isEnded   -> Icons.Default.Replay
+                    imageVector = when {
+                        isEnded -> Icons.Default.Replay
                         isPlaying -> Icons.Default.Audiotrack
-                        else      -> Icons.Default.Pause
+                        else -> Icons.Default.Pause
                     },
                     contentDescription = when {
-                        isEnded   -> "Ended"
+                        isEnded -> "Ended"
                         isPlaying -> "Playing"
-                        else      -> "Paused"
+                        else -> "Paused"
                     },
-                    tint               = colors.accent,
-                    modifier           = Modifier.size(16.dp),
+                    tint = colors.accent,
+                    modifier = Modifier.size(16.dp),
                 )
             } else {
                 Text(
-                    text  = String.format(Locale.US, "%02d", index + 1),
+                    text = String.format(Locale.US, "%02d", index + 1),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textMuted.copy(alpha = if (isPlayed) 0.45f else 0.9f),
                 )
@@ -521,10 +523,10 @@ private fun QueueRowItem(
         ) {
             if (!item.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model              = item.thumbnailUrl,
+                    model = item.thumbnailUrl,
                     contentDescription = item.title,
-                    contentScale       = ContentScale.Crop,
-                    modifier           = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -532,25 +534,25 @@ private fun QueueRowItem(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(
-            modifier            = Modifier.weight(1f),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                text     = item.title.ifBlank { "Video" },
-                style    = MaterialTheme.typography.bodySmall,
-                color    = when {
+                text = item.title.ifBlank { "Video" },
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
                     isCurrent -> colors.textPrimary
-                    isPlayed  -> colors.textMuted
-                    else      -> colors.textPrimary.copy(alpha = 0.9f)
+                    isPlayed -> colors.textMuted
+                    else -> colors.textPrimary.copy(alpha = 0.9f)
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text     = item.channelName,
-                style    = MaterialTheme.typography.labelSmall,
-                color    = colors.textSecondary,
+                text = item.channelName,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -558,14 +560,14 @@ private fun QueueRowItem(
 
         if (onRemove != null) {
             IconButton(
-                onClick  = onRemove,
+                onClick = onRemove,
                 modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
             ) {
                 Icon(
-                    imageVector        = Icons.Default.DeleteOutline,
+                    imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Remove from queue",
-                    tint               = colors.textMuted,
-                    modifier           = Modifier.size(18.dp),
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
