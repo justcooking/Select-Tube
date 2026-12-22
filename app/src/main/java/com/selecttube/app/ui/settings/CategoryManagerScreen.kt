@@ -1,7 +1,8 @@
 package com.selecttube.app.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,25 +13,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -42,14 +42,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.selecttube.app.data.db.CategoryEntity
 import com.selecttube.app.domain.Channel
+import com.selecttube.app.ui.common.LiquidGlassDestructivePillButton
+import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassTextField
 import com.selecttube.app.ui.theme.SelectTubeRadius
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,17 +81,25 @@ fun CategoryManagerScreen(
         containerColor = colors.surface0,
         topBar = {
             TopAppBar(
-                title = { Text("Manage Categories") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                title = {
+                    Text(
+                        "Manage Categories",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.surface0,
-                    titleContentColor = colors.textPrimary,
-                    navigationIconContentColor = colors.textPrimary,
-                ),
+                navigationIcon = {
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface0),
             )
         },
     ) { padding ->
@@ -90,28 +108,39 @@ fun CategoryManagerScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(16.dp)
+                .padding(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CategoryManagerToggle(
                 enabled = state.categorisationEnabled,
                 onChange = viewModel::setEnabled,
             )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("CATEGORIES", color = colors.textMuted, style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = {
-                    categoryToAddUnder = null
-                    categoryName = ""
-                    showAddDialog = true
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Text("Add category")
-                }
+                Text(
+                    "CATEGORIES",
+                    color = colors.textMuted,
+                    style = SelectTubeTextStyles.SectionHeader,
+                )
+                LiquidGlassSecondaryPillButton(
+                    text = "Add category",
+                    icon = Icons.Default.Add,
+                    height = 34.dp,
+                    onClick = {
+                        categoryToAddUnder = null
+                        categoryName = ""
+                        showAddDialog = true
+                    },
+                )
             }
+
             state.categories.filter { it.parentId == null }.forEach { category ->
                 CategoryManagerRow(
                     category = category,
@@ -157,10 +186,12 @@ fun CategoryManagerScreen(
                     )
                 }
             }
+
             if (state.categories.isEmpty()) {
                 Text(
                     "Create a category to start organising your channels.",
                     color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
@@ -168,142 +199,224 @@ fun CategoryManagerScreen(
     }
 
     if (showAddDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = {
                 showAddDialog = false
                 categoryToAddUnder = null
             },
-            title = { Text(if (categoryToAddUnder == null) "New Category" else "New Subcategory") },
-            text = {
-                OutlinedTextField(
-                    value = categoryName,
-                    onValueChange = { categoryName = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                )
+            icon = Icons.Default.Add,
+            title = if (categoryToAddUnder == null) "New Category" else "New Subcategory",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = {
+                            showAddDialog = false
+                            categoryToAddUnder = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = "Create",
+                        height = 42.dp,
+                        enabled = categoryName.isNotBlank(),
+                        onClick = {
+                            viewModel.createCategory(categoryName, categoryToAddUnder)
+                            showAddDialog = false
+                            categoryToAddUnder = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = categoryName.isNotBlank(),
-                    onClick = {
+        ) {
+            LiquidGlassTextField(
+                value = categoryName,
+                onValueChange = { categoryName = it },
+                placeholder = "Category name",
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    if (categoryName.isNotBlank()) {
                         viewModel.createCategory(categoryName, categoryToAddUnder)
                         showAddDialog = false
                         categoryToAddUnder = null
-                    },
-                ) { Text("Create") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showAddDialog = false
-                    categoryToAddUnder = null
-                }) { Text("Cancel") }
-            },
-        )
+                    }
+                },
+            )
+        }
     }
 
     categoryToRename?.let { category ->
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { categoryToRename = null },
-            title = { Text("Rename category") },
-            text = {
-                OutlinedTextField(
-                    value = categoryName,
-                    onValueChange = { categoryName = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                )
+            icon = Icons.Default.Edit,
+            title = "Rename category",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { categoryToRename = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = "Save",
+                        height = 42.dp,
+                        enabled = categoryName.isNotBlank(),
+                        onClick = {
+                            viewModel.renameCategory(category.id, categoryName)
+                            categoryToRename = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = categoryName.isNotBlank(),
-                    onClick = {
+        ) {
+            LiquidGlassTextField(
+                value = categoryName,
+                onValueChange = { categoryName = it },
+                placeholder = "Category name",
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    if (categoryName.isNotBlank()) {
                         viewModel.renameCategory(category.id, categoryName)
                         categoryToRename = null
-                    },
-                ) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { categoryToRename = null }) { Text("Cancel") } },
-        )
+                    }
+                },
+            )
+        }
     }
 
     categoryToDelete?.let { category ->
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { categoryToDelete = null },
-            title = { Text("Delete ${category.name}?") },
-            text = { Text("Channels assigned to this category will become uncategorised.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteCategory(category.id)
-                        categoryToDelete = null
-                    },
-                ) { Text("Delete") }
+            icon = Icons.Default.Delete,
+            iconTint = colors.destructive,
+            title = "Delete ${category.name}?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { categoryToDelete = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassDestructivePillButton(
+                        text = "Delete",
+                        height = 42.dp,
+                        onClick = {
+                            viewModel.deleteCategory(category.id)
+                            categoryToDelete = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            dismissButton = { TextButton(onClick = { categoryToDelete = null }) { Text("Cancel") } },
-        )
+        ) {
+            Text(
+                "Channels assigned to this category will become uncategorised.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
     categoryToAssign?.let { category ->
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { categoryToAssign = null },
-            title = { Text("Assign channels · ${category.name}") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(360.dp)
-                        .verticalScroll(rememberScrollState()),
+            icon = Icons.Default.Group,
+            title = "Assign · ${category.name}",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    state.channels.forEach { channel ->
-                        ChannelAssignmentRow(
-                            channel = channel,
-                            checked = channel.channelId in selectedChannelIds,
-                            currentCategoryName = state.categories
-                                .firstOrNull { it.id == channel.categoryId && it.id != category.id }
-                                ?.name,
-                            onClick = {
-                                selectedChannelIds = if (channel.channelId in selectedChannelIds) {
-                                    selectedChannelIds - channel.channelId
-                                } else selectedChannelIds + channel.channelId
-                            },
-                        )
-                    }
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { categoryToAssign = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassPrimaryPillButton(
+                        text = "Save",
+                        height = 42.dp,
+                        onClick = {
+                            viewModel.assignChannels(category.id, selectedChannelIds)
+                            categoryToAssign = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.assignChannels(category.id, selectedChannelIds)
-                        categoryToAssign = null
-                    },
-                ) { Text("Save assignments") }
-            },
-            dismissButton = { TextButton(onClick = { categoryToAssign = null }) { Text("Cancel") } },
-        )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                state.channels.forEach { channel ->
+                    ChannelAssignmentRow(
+                        channel = channel,
+                        checked = channel.channelId in selectedChannelIds,
+                        currentCategoryName = state.categories
+                            .firstOrNull { it.id == channel.categoryId && it.id != category.id }
+                            ?.name,
+                        onClick = {
+                            selectedChannelIds = if (channel.channelId in selectedChannelIds) {
+                                selectedChannelIds - channel.channelId
+                            } else {
+                                selectedChannelIds + channel.channelId
+                            }
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun CategoryManagerToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
     val colors = SelectTubeTheme.colors
-    Surface(
+    val shape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .hairlineBorder(androidx.compose.foundation.shape.RoundedCornerShape(SelectTubeRadius.Thumbnail), colors.hairline)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(SelectTubeRadius.Thumbnail))
-            .clickable { onChange(!enabled) },
-        color = colors.surface1,
+            .liquidGlassShell(shape, blurRadius = 16.dp, elevation = 0.dp)
+            .tactileClickable(pressedScale = 0.98f) { onChange(!enabled) }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Channel Categorisation", color = colors.textPrimary, fontWeight = FontWeight.Medium)
-                Text("Use categories to filter your feed", color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = enabled, onCheckedChange = onChange)
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Channel Categorisation", color = colors.textPrimary, fontWeight = FontWeight.Medium)
+            Text(
+                "Use categories to filter your feed",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
+        Switch(
+            checked = enabled,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.textMuted,
+                uncheckedTrackColor = colors.surface0,
+                uncheckedBorderColor = colors.hairlineStrong,
+            ),
+        )
     }
 }
 
@@ -318,35 +431,36 @@ private fun CategoryManagerRow(
     onAddChild: (() -> Unit)? = null,
 ) {
     val colors = SelectTubeTheme.colors
-    Surface(
+    val shape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = if (indented) 18.dp else 0.dp)
-            .hairlineBorder(androidx.compose.foundation.shape.RoundedCornerShape(SelectTubeRadius.Thumbnail), colors.hairline),
-        color = colors.surface1,
+            .liquidGlassShell(shape, blurRadius = 16.dp, elevation = 0.dp)
+            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(category.name, color = colors.textPrimary, fontWeight = FontWeight.Medium)
-                Text("$channelCount channels", color = colors.textMuted, style = MaterialTheme.typography.bodySmall)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(category.name, color = colors.textPrimary, fontWeight = FontWeight.Medium)
+            Text(
+                "$channelCount channels",
+                color = colors.textMuted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (onAddChild != null) {
+            IconButton(onClick = onAddChild) {
+                Icon(Icons.Default.Add, contentDescription = "Add subcategory", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
             }
-            if (onAddChild != null) {
-                IconButton(onClick = onAddChild) {
-                    Icon(Icons.Default.Add, contentDescription = "Add subcategory", tint = colors.textSecondary)
-                }
-            }
-            IconButton(onClick = onAssign) {
-                Icon(Icons.Default.Group, contentDescription = "Assign channels", tint = colors.textSecondary)
-            }
-            IconButton(onClick = onRename) {
-                Icon(Icons.Default.Edit, contentDescription = "Rename", tint = colors.textSecondary)
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textSecondary)
-            }
+        }
+        IconButton(onClick = onAssign) {
+            Icon(Icons.Default.Group, contentDescription = "Assign channels", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onRename) {
+            Icon(Icons.Default.Edit, contentDescription = "Rename", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.destructive, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -358,23 +472,40 @@ private fun ChannelAssignmentRow(
     currentCategoryName: String?,
     onClick: () -> Unit,
 ) {
+    val colors = SelectTubeTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = { onClick() })
-        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(if (checked) colors.accent else colors.surface2)
+                .hairlineBorder(CircleShape, if (checked) colors.accent else colors.hairlineStrong),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Column {
-            Text(channel.name, style = MaterialTheme.typography.bodyMedium)
+            Text(channel.name, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
             if (currentCategoryName != null) {
                 Text(
                     if (checked) "Currently in $currentCategoryName · will move on save"
                     else "Currently in $currentCategoryName",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textMuted,
                 )
             }
         }

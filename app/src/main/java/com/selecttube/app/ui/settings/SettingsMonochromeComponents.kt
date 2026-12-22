@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
@@ -36,10 +37,11 @@ import com.selecttube.app.ui.theme.SelectTubeRadius
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
 import com.selecttube.app.ui.theme.tactileClickable
 
 /**
- * Pure-monochrome settings toggle row with hairline framing, tactile press physics,
+ * Pure-monochrome Liquid Glass settings toggle row with hairline framing, tactile press physics,
  * haptic feedback, and TalkBack stateDescription semantics.
  */
 @Composable
@@ -55,59 +57,61 @@ fun MonochromeControlToggle(
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
 
-    Surface(
-        shape    = shape,
-        color    = colors.surface1,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .hairlineBorder(
+            .liquidGlassShell(
                 shape = shape,
-                color = if (checked) colors.hairlineStrong else colors.hairline,
+                blurRadius = 16.dp,
+                elevation = 0.dp,
             )
             .semantics(mergeDescendants = true) {
                 stateDescription = if (checked) "Enabled" else "Disabled"
             }
-            .tactileClickable {
+            .tactileClickable(pressedScale = 0.98f) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
             },
     ) {
         Row(
-            modifier              = Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment     = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier          = Modifier.weight(1f),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier         = Modifier
+                    modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(SelectTubeRadius.Input))
                         .background(if (checked) colors.surface3 else colors.surface2)
-                        .hairlineBorder(RoundedCornerShape(SelectTubeRadius.Input), colors.hairline),
+                        .hairlineBorder(
+                            RoundedCornerShape(SelectTubeRadius.Input),
+                            if (checked) colors.hairlineStrong else colors.hairline,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector        = icon,
+                        imageVector = icon,
                         contentDescription = null,
-                        tint               = if (checked) colors.accent else colors.textMuted,
-                        modifier           = Modifier.size(18.dp),
+                        tint = if (checked) colors.accent else colors.textMuted,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text  = title,
+                        text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.textPrimary,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text  = subtitle,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -117,16 +121,16 @@ fun MonochromeControlToggle(
             Spacer(modifier = Modifier.width(10.dp))
 
             Switch(
-                checked         = checked,
+                checked = checked,
                 onCheckedChange = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onCheckedChange(it)
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor    = colors.onAccent,
-                    checkedTrackColor    = colors.accent,
-                    uncheckedThumbColor  = colors.textMuted,
-                    uncheckedTrackColor  = colors.surface0,
+                    checkedThumbColor = colors.onAccent,
+                    checkedTrackColor = colors.accent,
+                    uncheckedThumbColor = colors.textMuted,
+                    uncheckedTrackColor = colors.surface0,
                     uncheckedBorderColor = colors.hairlineStrong,
                 ),
             )
@@ -135,7 +139,7 @@ fun MonochromeControlToggle(
 }
 
 /**
- * Quiet monochrome status pill (`ACTIVE` / `PENDING`) for channel & playlist rows.
+ * Quiet monochrome Liquid Glass status pill (`ACTIVE` / `PENDING`) for channel & playlist rows.
  */
 @Composable
 fun MonochromeStatusPill(
@@ -144,21 +148,20 @@ fun MonochromeStatusPill(
     modifier: Modifier = Modifier,
 ) {
     val colors = SelectTubeTheme.colors
-    val shape = RoundedCornerShape(SelectTubeRadius.Badge)
-
-    Surface(
-        shape    = shape,
-        color    = if (isActive) colors.surface3 else colors.surface1,
-        modifier = modifier.hairlineBorder(
-            shape = shape,
-            color = if (isActive) colors.hairlineStrong else colors.hairline,
-        ),
+    Box(
+        modifier = modifier
+            .liquidGlassShell(
+                shape = CircleShape,
+                blurRadius = 12.dp,
+                elevation = 0.dp,
+            )
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            text     = label.uppercase(),
-            style    = SelectTubeTextStyles.SectionHeader,
-            color    = if (isActive) colors.textPrimary else colors.textMuted,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            text = label.uppercase(),
+            style = SelectTubeTextStyles.SectionHeader,
+            color = if (isActive) colors.textPrimary else colors.textMuted,
         )
     }
 }
@@ -169,14 +172,14 @@ private fun MonochromeSettingsComponentsPreview() {
     SelectTubeTheme {
         Surface(color = SelectTubeTheme.colors.surface0) {
             Column(
-                modifier            = Modifier.padding(16.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 MonochromeControlToggle(
-                    icon            = Icons.Default.Bedtime,
-                    title           = "Bedtime Schedule",
-                    subtitle        = "Pauses playback between 9:00 PM and 7:00 AM",
-                    checked         = true,
+                    icon = Icons.Default.Bedtime,
+                    title = "Bedtime Schedule",
+                    subtitle = "Pauses playback between 9:00 PM and 7:00 AM",
+                    checked = true,
                     onCheckedChange = {},
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

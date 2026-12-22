@@ -1,7 +1,6 @@
 package com.selecttube.app.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -40,32 +39,15 @@ import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -79,8 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,11 +71,24 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.update.UpdateState
+import com.selecttube.app.ui.common.LiquidGlassDestructivePillButton
+import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
+import com.selecttube.app.ui.common.LiquidGlassIconButton
+import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
+import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.theme.SelectTubeSpacing
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
+import com.selecttube.app.ui.theme.SelectTubeTheme
+import com.selecttube.app.ui.theme.hairlineBorder
+import com.selecttube.app.ui.theme.liquidGlassShell
+import com.selecttube.app.ui.theme.tactileClickable
 import com.selecttube.app.ui.update.UpdateDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,13 +100,13 @@ fun SettingsScreen(
     onManageCategories: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val colors = SelectTubeTheme.colors
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var channelToRemove by remember { mutableStateOf<ChannelItemUiState?>(null) }
     var playlistToRemove by remember { mutableStateOf<PlaylistItemUiState?>(null) }
 
-    // Lock Settings whenever leaving this screen in Child Mode
     DisposableEffect(Unit) {
         onDispose {
             viewModel.lockSettings()
@@ -128,20 +124,28 @@ fun SettingsScreen(
     // ── 1. Full Screen Parent Gate in Child Mode when locked ──────────────────
     if (uiState.appMode == AppMode.CHILD && !uiState.isParentUnlocked) {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = colors.surface0,
             topBar = {
                 TopAppBar(
-                    title = { Text("Settings") },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
+                    title = {
+                        Text(
+                            "Settings",
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                    ),
+                    navigationIcon = {
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            size = 38.dp,
+                            iconSize = 18.dp,
+                            onClick = onNavigateBack,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface0),
                 )
             },
             bottomBar = {
@@ -159,94 +163,65 @@ fun SettingsScreen(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    ),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassShell(RoundedCornerShape(24.dp), blurRadius = 22.dp, elevation = 0.dp)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
+                    LiquidGlassEmptyMedallion(
+                        icon = Icons.Default.Lock,
+                        size = 68.dp,
+                        iconSize = 28.dp,
+                        iconTint = colors.textPrimary,
+                    )
 
+                    Text(
+                        text = "Parental Settings Locked",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    Text(
+                        text = "Enter your Parent Master Password to view or edit settings, channels, and parental controls.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    SettingsPasswordField(
+                        value = uiState.unlockPasswordInput,
+                        onValueChange = { viewModel.onUnlockPasswordChange(it) },
+                        placeholder = "Parent Master Password",
+                        imeAction = ImeAction.Done,
+                        onDone = {
+                            if (uiState.unlockPasswordInput.isNotBlank()) {
+                                viewModel.submitUnlockPassword()
+                            }
+                        },
+                    )
+
+                    if (uiState.unlockError != null) {
                         Text(
-                            text = "Parental Settings Locked",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            text = uiState.unlockError ?: "",
+                            color = colors.destructive,
+                            style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                         )
-
-                        Text(
-                            text = "Enter your Parent Master Password to view or edit settings, channels, and parental controls.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-
-                        OutlinedTextField(
-                            value = uiState.unlockPasswordInput,
-                            onValueChange = { viewModel.onUnlockPasswordChange(it) },
-                            label = { Text("Parent Master Password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (uiState.unlockPasswordInput.isNotBlank()) {
-                                        viewModel.submitUnlockPassword()
-                                    }
-                                }
-                            ),
-                            isError = uiState.unlockError != null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        if (uiState.unlockError != null) {
-                            Text(
-                                text = uiState.unlockError ?: "",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-
-                        Button(
-                            onClick = { viewModel.submitUnlockPassword() },
-                            enabled = uiState.unlockPasswordInput.isNotBlank(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.LockOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Unlock Settings")
-                        }
                     }
+
+                    LiquidGlassPrimaryPillButton(
+                        text = "Unlock Settings",
+                        icon = Icons.Default.LockOpen,
+                        height = 46.dp,
+                        enabled = uiState.unlockPasswordInput.isNotBlank(),
+                        onClick = { viewModel.submitUnlockPassword() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -255,20 +230,28 @@ fun SettingsScreen(
 
     // ── 2. Full Settings Content (Adult Mode or Unlocked Child Mode) ─────────
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.surface0,
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
+                title = {
+                    Text(
+                        "Settings",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                ),
+                navigationIcon = {
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        onClick = onNavigateBack,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface0),
             )
         },
         bottomBar = {
@@ -282,36 +265,40 @@ fun SettingsScreen(
             var showAddMenu by remember { mutableStateOf(false) }
 
             Box {
-                FloatingActionButton(
+                LiquidGlassIconButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "Add Content",
+                    size = 52.dp,
+                    iconSize = 24.dp,
+                    tint = colors.onAccent,
                     onClick = {
                         when (selectedTab) {
                             1 -> onAddChannel()
                             2 -> onAddPlaylist()
                             else -> showAddMenu = true
                         }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add Content",
-                    )
-                }
+                    },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                )
 
                 DropdownMenu(
                     expanded = showAddMenu,
                     onDismissRequest = { showAddMenu = false },
+                    containerColor = colors.glassSurfaceStrong,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Add Channel") },
-                        leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                        text = { Text("Add Channel", color = colors.textPrimary) },
+                        leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = colors.textSecondary) },
                         onClick = {
                             showAddMenu = false
                             onAddChannel()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Add Playlist") },
-                        leadingIcon = { Icon(Icons.Default.PlaylistPlay, contentDescription = null) },
+                        text = { Text("Add Playlist", color = colors.textPrimary) },
+                        leadingIcon = { Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = colors.textSecondary) },
                         onClick = {
                             showAddMenu = false
                             onAddPlaylist()
@@ -325,7 +312,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 80.dp),
+            contentPadding = PaddingValues(bottom = 96.dp),
         ) {
             // ── Mode & Parental Controls Card ────────────────────────────────
             item(key = "mode_card") {
@@ -339,10 +326,10 @@ fun SettingsScreen(
                     onToggleCategorisation = viewModel::setCategorisationEnabled,
                     onManageCategories = onManageCategories,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
-            // ── Curation Filter Chips ─────────────────────────────────────────
+            // ── Monochrome Capsule Filter Chips ──────────────────────────────
             item(key = "curation_chips") {
                 val pendingPlaylistsCount = uiState.playlists.count { !it.isActive }
                 val pendingChannelsCount = uiState.channels.count { !it.isActive }
@@ -352,37 +339,37 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    SettingsFilterPill(
+                        label = "All (${uiState.channels.size + uiState.playlists.size})",
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        label = { Text("All (${uiState.channels.size + uiState.playlists.size})") },
                     )
-                    FilterChip(
+                    SettingsFilterPill(
+                        label = "Channels (${uiState.channels.size})",
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        label = { Text("Channels (${uiState.channels.size})") },
                     )
-                    FilterChip(
+                    SettingsFilterPill(
+                        label = "Playlists (${uiState.playlists.size})",
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        label = { Text("Playlists (${uiState.playlists.size})") },
                     )
                     if (totalPending > 0) {
-                        FilterChip(
+                        SettingsFilterPill(
+                            label = "Pending ($totalPending)",
                             selected = selectedTab == 3,
                             onClick = { selectedTab = 3 },
-                            label = { Text("Pending ($totalPending)") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
                         )
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                HorizontalDivider(
+                    thickness = SelectTubeSpacing.HairlineWidth,
+                    color = colors.hairline,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
 
             // ── Top Pending Activation Section ──
@@ -392,7 +379,7 @@ fun SettingsScreen(
 
             if (showPendingSection) {
                 item(key = "pending_activation_header") {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -402,18 +389,16 @@ fun SettingsScreen(
                         Icon(
                             Icons.Default.HourglassTop,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp),
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Pending Activation (${pendingChannels.size + pendingPlaylists.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary,
+                            text = "PENDING ACTIVATION · ${pendingChannels.size + pendingPlaylists.size}",
+                            style = SelectTubeTextStyles.SectionHeader,
+                            color = colors.textMuted,
                         )
                     }
-                    HorizontalDivider()
                 }
 
                 items(pendingChannels, key = { "top_pend_ch_${it.channelId}" }) { channel ->
@@ -422,7 +407,11 @@ fun SettingsScreen(
                         onRemove = { channelToRemove = channel },
                         onCancelPending = { viewModel.cancelPending(channel.channelId) },
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        thickness = SelectTubeSpacing.HairlineWidth,
+                        color = colors.hairline,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
 
                 items(pendingPlaylists, key = { "top_pend_pl_${it.playlistId}" }) { playlist ->
@@ -431,7 +420,11 @@ fun SettingsScreen(
                         onRemove = { playlistToRemove = playlist },
                         onCancelPending = { viewModel.cancelPendingPlaylist(playlist.playlistId) },
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        thickness = SelectTubeSpacing.HairlineWidth,
+                        color = colors.hairline,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
             }
 
@@ -446,14 +439,14 @@ fun SettingsScreen(
                         Text(
                             text = "No pending additions. All channels and playlists are active!",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
 
-            // ── Channels Section (Shown on All or Channels tab) ──────────────
+            // ── Channels Section ─────────────────────────────────────────────
             if (selectedTab == 0 || selectedTab == 1) {
                 val channelsToShow = if (selectedTab == 0 && (pendingChannels.isNotEmpty() || pendingPlaylists.isNotEmpty())) {
                     uiState.channels.filter { it.isActive }
@@ -462,7 +455,7 @@ fun SettingsScreen(
                 }
 
                 item(key = "channels_header") {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -471,17 +464,17 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Allowed Channels (${channelsToShow.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "ALLOWED CHANNELS · ${channelsToShow.size}",
+                            style = SelectTubeTextStyles.SectionHeader,
+                            color = colors.textMuted,
                         )
-                        TextButton(onClick = onAddChannel) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Channel")
-                        }
+                        LiquidGlassSecondaryPillButton(
+                            text = "Add",
+                            icon = Icons.Default.Add,
+                            height = 32.dp,
+                            onClick = onAddChannel,
+                        )
                     }
-                    HorizontalDivider()
                 }
 
                 if (channelsToShow.isEmpty()) {
@@ -495,7 +488,7 @@ fun SettingsScreen(
                             Text(
                                 text = "No channels added yet.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.textSecondary,
                             )
                         }
                     }
@@ -506,12 +499,16 @@ fun SettingsScreen(
                             onRemove = { channelToRemove = channel },
                             onCancelPending = { viewModel.cancelPending(channel.channelId) },
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = SelectTubeSpacing.HairlineWidth,
+                            color = colors.hairline,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
             }
 
-            // ── Playlists Section (Shown on All or Playlists tab) ────────────
+            // ── Playlists Section ────────────────────────────────────────────
             if (selectedTab == 0 || selectedTab == 2) {
                 val playlistsToShow = if (selectedTab == 0 && (pendingChannels.isNotEmpty() || pendingPlaylists.isNotEmpty())) {
                     uiState.playlists.filter { it.isActive }
@@ -520,7 +517,7 @@ fun SettingsScreen(
                 }
 
                 item(key = "playlists_header") {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -529,17 +526,17 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Curated Playlists (${playlistsToShow.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "CURATED PLAYLISTS · ${playlistsToShow.size}",
+                            style = SelectTubeTextStyles.SectionHeader,
+                            color = colors.textMuted,
                         )
-                        TextButton(onClick = onAddPlaylist) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add Playlist")
-                        }
+                        LiquidGlassSecondaryPillButton(
+                            text = "Add",
+                            icon = Icons.Default.Add,
+                            height = 32.dp,
+                            onClick = onAddPlaylist,
+                        )
                     }
-                    HorizontalDivider()
                 }
 
                 if (playlistsToShow.isEmpty()) {
@@ -553,7 +550,7 @@ fun SettingsScreen(
                             Text(
                                 text = "No playlists added yet.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = colors.textSecondary,
                             )
                         }
                     }
@@ -564,150 +561,249 @@ fun SettingsScreen(
                             onRemove = { playlistToRemove = playlist },
                             onCancelPending = { viewModel.cancelPendingPlaylist(playlist.playlistId) },
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(
+                            thickness = SelectTubeSpacing.HairlineWidth,
+                            color = colors.hairline,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
             }
         }
     }
 
-    // ── Remove channel confirmation dialog ───────────────────────────────────
+    // ── Dialogs ──────────────────────────────────────────────────────────────
     channelToRemove?.let { channel ->
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { channelToRemove = null },
-            title = { Text("Remove channel?") },
-            text = { Text("\"${channel.name}\" will be removed from your selected channels.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removeChannel(channel.channelId)
-                    channelToRemove = null
-                }) { Text("Remove") }
+            icon = Icons.Default.Delete,
+            iconTint = colors.destructive,
+            title = "Remove channel?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { channelToRemove = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassDestructivePillButton(
+                        text = "Remove",
+                        height = 42.dp,
+                        onClick = {
+                            viewModel.removeChannel(channel.channelId)
+                            channelToRemove = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { channelToRemove = null }) { Text("Cancel") }
-            },
-        )
+        ) {
+            Text(
+                text = "\"${channel.name}\" will be removed from your selected channels.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
-    // ── Remove playlist confirmation dialog ──────────────────────────────────
     playlistToRemove?.let { playlist ->
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { playlistToRemove = null },
-            title = { Text("Remove playlist?") },
-            text = { Text("\"${playlist.name}\" will be removed from your curated playlists.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.removePlaylist(playlist.playlistId)
-                    playlistToRemove = null
-                }) { Text("Remove") }
+            icon = Icons.Default.Delete,
+            iconTint = colors.destructive,
+            title = "Remove playlist?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { playlistToRemove = null },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidGlassDestructivePillButton(
+                        text = "Remove",
+                        height = 42.dp,
+                        onClick = {
+                            viewModel.removePlaylist(playlist.playlistId)
+                            playlistToRemove = null
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { playlistToRemove = null }) { Text("Cancel") }
-            },
-        )
+        ) {
+            Text(
+                text = "\"${playlist.name}\" will be removed from your curated playlists.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
-    // ── Switch to Adult Mode Confirmation Dialog ─────────────────────────────
     if (uiState.showConfirmSwitchToAdultDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { viewModel.dismissConfirmSwitchToAdultDialog() },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
+            icon = Icons.Default.Person,
+            title = "Switch to Adult Mode?",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { viewModel.dismissConfirmSwitchToAdultDialog() },
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Switch to Adult Mode?")
+                    LiquidGlassPrimaryPillButton(
+                        text = "Switch",
+                        height = 42.dp,
+                        onClick = { viewModel.confirmSwitchToAdultMode() },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            text = {
-                Text(
-                    "All parental controls (Shorts restrictions, bedtime schedule, screen time limit) will be disabled, and channel/playlist additions will use the 2-hour delay instead of a password.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.confirmSwitchToAdultMode() }) {
-                    Text("Switch to Adult Mode")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissConfirmSwitchToAdultDialog() }) {
-                    Text("Cancel")
-                }
-            },
-        )
+        ) {
+            Text(
+                text = "All parental controls (Shorts restrictions, bedtime schedule, screen time limit) will be disabled, and additions will use the 2-hour delay instead of a password.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+        }
     }
 
-    // ── Switch to Child Mode Dialog (Password Setup) ─────────────────────────
     if (uiState.showSwitchToChildDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { viewModel.dismissSwitchToChildDialog() },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
+            icon = Icons.Default.Security,
+            title = "Set Up Child Mode",
+            buttons = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LiquidGlassSecondaryPillButton(
+                        text = "Cancel",
+                        height = 42.dp,
+                        onClick = { viewModel.dismissSwitchToChildDialog() },
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Set Up Child Mode")
+                    LiquidGlassPrimaryPillButton(
+                        text = "Enable",
+                        height = 42.dp,
+                        onClick = { viewModel.submitSwitchToChildMode() },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Create a Parent Master Password. You will need this password to open Settings, approve channels and playlists, and modify controls.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    OutlinedTextField(
-                        value = uiState.childPasswordInput,
-                        onValueChange = { viewModel.onChildPasswordChange(it) },
-                        label = { Text("Parent Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = uiState.childConfirmPasswordInput,
-                        onValueChange = { viewModel.onChildConfirmPasswordChange(it) },
-                        label = { Text("Confirm Parent Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (uiState.childPasswordError != null) {
-                        Text(
-                            text = uiState.childPasswordError ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.submitSwitchToChildMode() }) {
-                    Text("Enable Child Mode")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissSwitchToChildDialog() }) {
-                    Text("Cancel")
-                }
-            },
+        ) {
+            Text(
+                text = "Create a Parent Master Password to lock Settings, channel approvals, and parental controls.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary,
+            )
+            SettingsPasswordField(
+                value = uiState.childPasswordInput,
+                onValueChange = { viewModel.onChildPasswordChange(it) },
+                placeholder = "Parent Password",
+            )
+            SettingsPasswordField(
+                value = uiState.childConfirmPasswordInput,
+                onValueChange = { viewModel.onChildConfirmPasswordChange(it) },
+                placeholder = "Confirm Parent Password",
+            )
+            if (uiState.childPasswordError != null) {
+                Text(
+                    text = uiState.childPasswordError ?: "",
+                    color = colors.destructive,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    Box(
+        modifier = Modifier
+            .height(34.dp)
+            .then(
+                if (selected) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(colors.accent)
+                } else {
+                    Modifier.liquidGlassShell(CircleShape, blurRadius = 14.dp, elevation = 0.dp)
+                },
+            )
+            .tactileClickable(pressedScale = 0.95f, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (selected) colors.onAccent else colors.textSecondary,
         )
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Mode & Parental Controls Section
-// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+private fun SettingsPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    imeAction: ImeAction = ImeAction.Next,
+    onDone: () -> Unit = {},
+) {
+    val colors = SelectTubeTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .liquidGlassShell(RoundedCornerShape(14.dp), blurRadius = 16.dp, elevation = 0.dp)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = TextStyle(color = colors.textPrimary, fontSize = 14.5.sp),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = imeAction,
+            ),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
 
 @Composable
 private fun ModeSection(
@@ -720,201 +816,115 @@ private fun ModeSection(
     onToggleCategorisation: (Boolean) -> Unit,
     onManageCategories: () -> Unit,
 ) {
-    Card(
+    val colors = SelectTubeTheme.colors
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .liquidGlassShell(RoundedCornerShape(20.dp), blurRadius = 20.dp, elevation = 0.dp)
             .padding(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (uiState.appMode == AppMode.ADULT) Icons.Default.Person else Icons.Default.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (uiState.appMode == AppMode.ADULT) "Adult Mode" else "Child Mode",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                StatusBadge(
-                    label = if (uiState.appMode == AppMode.ADULT) "Mindful Self-Control" else "Parental Controls",
-                    containerColor = if (uiState.appMode == AppMode.ADULT) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (uiState.appMode == AppMode.ADULT) {
-                Text(
-                    text = "Direct channel and playlist curation for mindful focus. Subsequent additions activate a 2-hour wait delay to prevent impulse binging. No passwords needed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedButton(
-                    onClick = onRequestSwitchToChild,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Switch to Child Mode (Parental Controls)")
-                }
-            } else {
-                Text(
-                    text = "Channels, playlists, and settings are protected with your Parent Master Password to ensure safe, curated viewing.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ControlToggleItem(
-                        icon = Icons.Default.SmartDisplay,
-                        title = "Block Shorts",
-                        subtitle = "Completely hides YouTube Shorts across all channels",
-                        checked = uiState.parentalShortsDisabled,
-                        onCheckedChange = onToggleShorts,
-                        iconBackgroundColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                        iconColor = MaterialTheme.colorScheme.error,
-                    )
-
-                    ControlToggleItem(
-                        icon = Icons.Default.Bedtime,
-                        title = "Bedtime Schedule",
-                        subtitle = "Pauses playback between 9:00 PM and 7:00 AM",
-                        checked = uiState.parentalBedtimeEnabled,
-                        onCheckedChange = onToggleBedtime,
-                        iconBackgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        iconColor = MaterialTheme.colorScheme.primary,
-                    )
-
-                    ControlToggleItem(
-                        icon = Icons.Default.Timer,
-                        title = "Daily Limit (60 min)",
-                        subtitle = if (uiState.parentalDailyLimitMinutes > 0) "Limit playback to 60 minutes per day" else "No daily limit",
-                        checked = uiState.parentalDailyLimitMinutes > 0,
-                        onCheckedChange = onToggleDailyLimit,
-                        iconBackgroundColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                        iconColor = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onRequestSwitchToAdult,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Switch to Adult Mode")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            ControlToggleItem(
-                icon = Icons.Default.VideoLibrary,
-                title = "Channel Categorisation",
-                subtitle = "Filter the feed by your channel categories",
-                checked = uiState.categorisationEnabled,
-                onCheckedChange = onToggleCategorisation,
-            )
-            if (uiState.categorisationEnabled) {
-                TextButton(
-                    onClick = onManageCategories,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Manage Categories")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ControlToggleItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    iconBackgroundColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconColor: Color = MaterialTheme.colorScheme.primary,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onCheckedChange(!checked) },
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(12.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(iconBackgroundColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconColor,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (uiState.appMode == AppMode.ADULT) Icons.Default.Person else Icons.Default.Security,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (uiState.appMode == AppMode.ADULT) "Adult Mode" else "Child Mode",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
+            MonochromeStatusPill(
+                label = if (uiState.appMode == AppMode.ADULT) "Mindful" else "Protected",
+                isActive = true,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (uiState.appMode == AppMode.ADULT) {
+            Text(
+                text = "Direct channel and playlist curation for mindful focus. Subsequent additions activate a 2-hour cooling-off delay to stop impulse binging.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            LiquidGlassSecondaryPillButton(
+                text = "Switch to Child Mode",
+                icon = Icons.Default.Security,
+                height = 42.dp,
+                onClick = onRequestSwitchToChild,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Text(
+                text = "Channels, playlists, and settings are protected with your Parent Master Password.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MonochromeControlToggle(
+                    icon = Icons.Default.SmartDisplay,
+                    title = "Block Shorts",
+                    subtitle = "Completely hides YouTube Shorts across all channels",
+                    checked = uiState.parentalShortsDisabled,
+                    onCheckedChange = onToggleShorts,
+                )
+                MonochromeControlToggle(
+                    icon = Icons.Default.Bedtime,
+                    title = "Bedtime Schedule",
+                    subtitle = "Pauses playback between 9:00 PM and 7:00 AM",
+                    checked = uiState.parentalBedtimeEnabled,
+                    onCheckedChange = onToggleBedtime,
+                )
+                MonochromeControlToggle(
+                    icon = Icons.Default.Timer,
+                    title = "Daily Limit (60 min)",
+                    subtitle = if (uiState.parentalDailyLimitMinutes > 0) "Limit playback to 60 minutes per day" else "No daily limit",
+                    checked = uiState.parentalDailyLimitMinutes > 0,
+                    onCheckedChange = onToggleDailyLimit,
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            LiquidGlassSecondaryPillButton(
+                text = "Switch to Adult Mode",
+                icon = Icons.Default.Person,
+                height = 42.dp,
+                onClick = onRequestSwitchToAdult,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        MonochromeControlToggle(
+            icon = Icons.Default.VideoLibrary,
+            title = "Channel Categorisation",
+            subtitle = "Filter the feed by your channel categories",
+            checked = uiState.categorisationEnabled,
+            onCheckedChange = onToggleCategorisation,
+        )
+        if (uiState.categorisationEnabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            LiquidGlassSecondaryPillButton(
+                text = "Manage Categories →",
+                height = 40.dp,
+                onClick = onManageCategories,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun ChannelItem(
@@ -922,106 +932,76 @@ private fun ChannelItem(
     onRemove: () -> Unit,
     onCancelPending: () -> Unit,
 ) {
-    ListItem(
-        colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.background,
-            headlineColor = MaterialTheme.colorScheme.onBackground,
-        ),
-        headlineContent = {
+    val colors = SelectTubeTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (channel.thumbnailUrl != null) {
+            AsyncImage(
+                model = channel.thumbnailUrl,
+                contentDescription = channel.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .hairlineBorder(CircleShape, colors.hairline),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface2),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = colors.textMuted,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = channel.name,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        supportingContent = {
             if (!channel.isActive && channel.remainingTimeFormatted != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.padding(top = 4.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.HourglassTop,
-                            contentDescription = null,
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.secondary,
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Unlocks in ${channel.remainingTimeFormatted}",
-                            color = MaterialTheme.colorScheme.secondary,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        },
-        leadingContent = {
-            if (channel.thumbnailUrl != null) {
-                AsyncImage(
-                    model = channel.thumbnailUrl,
-                    contentDescription = channel.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape),
+                Text(
+                    text = "Unlocks in ${channel.remainingTimeFormatted}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (channel.isActive) {
-                    StatusBadge(
-                        label = "Active",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    IconButton(onClick = onRemove) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Remove channel",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    StatusBadge(
-                        label = "Pending",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    IconButton(onClick = onCancelPending) {
-                        Icon(
-                            Icons.Default.Cancel,
-                            contentDescription = "Cancel addition",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        },
-    )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        MonochromeStatusPill(
+            label = if (channel.isActive) "Active" else "Pending",
+            isActive = channel.isActive,
+        )
+
+        IconButton(onClick = if (channel.isActive) onRemove else onCancelPending) {
+            Icon(
+                imageVector = if (channel.isActive) Icons.Default.Delete else Icons.Default.Cancel,
+                contentDescription = if (channel.isActive) "Remove channel" else "Cancel addition",
+                tint = if (channel.isActive) colors.textMuted else colors.destructive,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -1030,129 +1010,79 @@ private fun PlaylistItem(
     onRemove: () -> Unit,
     onCancelPending: () -> Unit,
 ) {
-    ListItem(
-        colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.background,
-            headlineColor = MaterialTheme.colorScheme.onBackground,
-        ),
-        headlineContent = {
+    val colors = SelectTubeTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 64.dp, height = 40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surface1)
+                .hairlineBorder(RoundedCornerShape(8.dp), colors.hairline),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (playlist.thumbnailUrl != null) {
+                AsyncImage(
+                    model = playlist.thumbnailUrl,
+                    contentDescription = playlist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.PlaylistPlay,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = playlist.name,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        supportingContent = {
-            Column {
+            Text(
+                text = "${playlist.uploaderName ?: "Unknown"} · ${playlist.videoCount} videos",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!playlist.isActive && playlist.remainingTimeFormatted != null) {
                 Text(
-                    text = "${playlist.uploaderName ?: "Unknown"} • ${playlist.videoCount} videos",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "Unlocks in ${playlist.remainingTimeFormatted}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted,
                 )
-                if (!playlist.isActive && playlist.remainingTimeFormatted != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.HourglassTop,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.secondary,
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Unlocks in ${playlist.remainingTimeFormatted}",
-                                color = MaterialTheme.colorScheme.secondary,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
             }
-        },
-        leadingContent = {
-            Box(
-                modifier = Modifier
-                    .size(width = 64.dp, height = 40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (playlist.thumbnailUrl != null) {
-                    AsyncImage(
-                        model = playlist.thumbnailUrl,
-                        contentDescription = playlist.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlaylistPlay,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (playlist.isActive) {
-                    StatusBadge(
-                        label = "Active",
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    IconButton(onClick = onRemove) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Remove playlist",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    StatusBadge(
-                        label = "Pending",
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    IconButton(onClick = onCancelPending) {
-                        Icon(
-                            Icons.Default.Cancel,
-                            contentDescription = "Cancel addition",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
+        }
 
-@Composable
-private fun StatusBadge(
-    label: String,
-    containerColor: Color,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = contentColor,
+        Spacer(modifier = Modifier.width(8.dp))
+
+        MonochromeStatusPill(
+            label = if (playlist.isActive) "Active" else "Pending",
+            isActive = playlist.isActive,
         )
+
+        IconButton(onClick = if (playlist.isActive) onRemove else onCancelPending) {
+            Icon(
+                imageVector = if (playlist.isActive) Icons.Default.Delete else Icons.Default.Cancel,
+                contentDescription = if (playlist.isActive) "Remove playlist" else "Cancel addition",
+                tint = if (playlist.isActive) colors.textMuted else colors.destructive,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -1162,75 +1092,49 @@ private fun AppInfoSection(
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp,
-        modifier = Modifier.fillMaxWidth(),
+    val colors = SelectTubeTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassShell(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), blurRadius = 22.dp, elevation = 8.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Select Tube",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Version $versionName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Button(
-                    onClick = onCheckForUpdates,
-                    enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
-                ) {
-                    if (updateState is UpdateState.Checking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Checking...")
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.SystemUpdate,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Check for Updates")
-                    }
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Select Tube",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "Version $versionName",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
             }
 
-            if (updateState is UpdateState.UpToDate) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "You are using the latest version of Select Tube.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
+            LiquidGlassPrimaryPillButton(
+                text = if (updateState is UpdateState.Checking) "Checking..." else "Check Updates",
+                icon = if (updateState is UpdateState.Checking) null else Icons.Default.SystemUpdate,
+                height = 38.dp,
+                enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
+                onClick = onCheckForUpdates,
+            )
+        }
+
+        if (updateState is UpdateState.UpToDate) {
+            Text(
+                text = "You are using the latest version of Select Tube.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
         }
     }
 }
