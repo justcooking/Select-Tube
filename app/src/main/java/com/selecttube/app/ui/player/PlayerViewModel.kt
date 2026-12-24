@@ -55,7 +55,6 @@ class PlayerViewModel @Inject constructor(
     val parentalRestriction: StateFlow<ParentalPlaybackRestriction> = _parentalRestriction.asStateFlow()
 
     init {
-        // Automatically sync playback progress into Watch History
         viewModelScope.launch {
             uiState.collect { state ->
                 val info = state.playbackInfo ?: return@collect
@@ -77,14 +76,12 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
-        // Active monitoring loop for Bedtime schedule and Daily Screen Time limits
         viewModelScope.launch {
             while (true) {
                 delay(5000L)
                 val mode = channelRepository.getAppMode()
                 if (mode != AppMode.CHILD) continue
 
-                // 1. Bedtime schedule enforcement (evaluated continuously against the clock)
                 val bedtimeEnabled = channelRepository.parentalBedtimeEnabled.first()
                 if (bedtimeEnabled && !_parentalRestriction.value.isBedtimeRestricted) {
                     val startHour = channelRepository.parentalBedtimeStartHour.first()
@@ -103,7 +100,6 @@ class PlayerViewModel @Inject constructor(
                     }
                 }
 
-                // 2. Daily screen time limit enforcement & accumulator
                 val dailyLimitMin = channelRepository.parentalDailyLimitMinutes.first()
                 if (dailyLimitMin > 0) {
                     val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -252,8 +248,16 @@ class PlayerViewModel @Inject constructor(
         playerManager.setSkipSilenceEnabled(enabled)
     }
 
+    fun setStableVolumeEnabled(enabled: Boolean) {
+        playerManager.setStableVolumeEnabled(enabled)
+    }
+
     fun setBackgroundOnly(enabled: Boolean) {
         playerManager.setBackgroundOnly(enabled)
+    }
+
+    fun toggleBackgroundOrPlayPause() {
+        playerManager.toggleBackgroundOrPlayPause()
     }
 
     fun playInBackground(
