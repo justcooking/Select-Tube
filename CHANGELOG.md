@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.1
+- Replaced raw technical error messages with clear, plain-language cards across the player, feeds, channels, playlists, search, settings, and updater.
+- Added dedicated status icons and tailored explanations for upcoming premieres, members-only, age-restricted, region-blocked, private/unavailable videos, and connection issues.
+- Hid the Retry button automatically when a video cannot be retried.
+
 ## v1.4.0
 - Rolled out the Liquid Glass design system app-wide across Feed, Search, Playlists, Channels, Add Channel/Playlist, Settings, Category Manager, Onboarding, and player overlays.
 - Added Fluid Glide tab rows, Liquid Glass category chip rows, glass pill buttons, drag handles, empty medallions, and morphing mini-player shell with live Haze backdrop blur.
