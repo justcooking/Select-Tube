@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.db.CategoryEntity
+import com.selecttube.app.data.db.PlaylistDao
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
@@ -81,6 +82,7 @@ class FeedViewModel @Inject constructor(
     private val appUpdateManager: AppUpdateManager,
     private val watchHistoryRepository: WatchHistoryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val playlistDao: PlaylistDao,
 ) : ViewModel() {
 
     val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
@@ -268,11 +270,42 @@ class FeedViewModel @Inject constructor(
     }
 
     fun refresh() {
+        refreshSavedPlaylistsMetadata()
         if (activeChannelsList.isEmpty()) {
             _uiState.update { it.copy(isRefreshing = false) }
             return
         }
         resetFeedPool(force = true, isPullToRefresh = true)
+    }
+
+    private fun refreshSavedPlaylistsMetadata() {
+        val saved = _uiState.value.playlists
+        if (saved.isEmpty()) return
+        viewModelScope.launch {
+            val semaphore = Semaphore(3)
+            coroutineScope {
+                saved.map { item ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                val (resolved, videos) = youTubeRepository.fetchPlaylistVideos(item.playlistId)
+                                val actualCount = maxOf(resolved.videoCount, videos.size.toLong())
+                                playlistDao.updateMetadata(
+                                    playlistId = item.playlistId,
+                                    name = resolved.name,
+                                    thumbnailUrl = resolved.thumbnailUrl,
+                                    videoCount = actualCount,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("FeedViewModel", "Failed to refresh playlist ${item.playlistId}: ${e.message}")
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
     }
 
     private fun resetFeedPoolIfChanged() {

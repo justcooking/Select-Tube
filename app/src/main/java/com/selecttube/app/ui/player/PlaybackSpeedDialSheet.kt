@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,20 +92,17 @@ private const val MaxSpeed = 3.00f
 private const val SpeedStep = 0.05f
 
 /**
- * Hardware-inspired Liquid Glass playback speed dial & skip silence sheet.
- *
- * - Precision horizontal ruler dial in Compose Canvas with 0.05× fine ticks, 0.25× major ticks,
- *   luminous center needle, spring-snapped detent release, and haptic feedback on every notch.
- * - Fluid Glide liquid-glass segmented preset bar with velocity-coupled lens physics.
- * - Optical glass sheet chrome with directional specular rim and skip-silence hardware toggle.
+ * Hardware-inspired Liquid Glass playback speed dial, skip silence & stable volume sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaybackSpeedDialSheet(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -127,11 +125,13 @@ internal fun PlaybackSpeedDialSheet(
                 ),
         ) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = playbackSpeed,
-                skipSilenceEnabled  = skipSilenceEnabled,
-                onSpeedChange       = onSpeedChange,
-                onSkipSilenceChange = onSkipSilenceChange,
-                onDismiss           = onDismiss,
+                playbackSpeed        = playbackSpeed,
+                skipSilenceEnabled   = skipSilenceEnabled,
+                stableVolumeEnabled  = stableVolumeEnabled,
+                onSpeedChange        = onSpeedChange,
+                onSkipSilenceChange  = onSkipSilenceChange,
+                onStableVolumeChange = onStableVolumeChange,
+                onDismiss            = onDismiss,
             )
         }
     }
@@ -141,8 +141,10 @@ internal fun PlaybackSpeedDialSheet(
 internal fun PlaybackSpeedDialContent(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -350,14 +352,72 @@ internal fun PlaybackSpeedDialContent(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // ── Stable Volume Toggle ────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlassShell(shape = toggleShape)
+                .then(
+                    if (stableVolumeEnabled) {
+                        Modifier.hairlineBorder(shape = toggleShape, color = colors.hairlineStrong)
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics {
+                    stateDescription = if (stableVolumeEnabled) "On" else "Off"
+                }
+                .tactileClickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onStableVolumeChange(!stableVolumeEnabled)
+                },
+        ) {
+            Row(
+                modifier          = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector        = Icons.Default.Equalizer,
+                    contentDescription = null,
+                    tint               = if (stableVolumeEnabled) colors.accent else colors.textMuted,
+                    modifier           = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text  = "Stable volume",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text  = "Keep quiet and loud videos balanced",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+                Switch(
+                    checked         = stableVolumeEnabled,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStableVolumeChange(it)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor    = colors.onAccent,
+                        checkedTrackColor    = colors.accent,
+                        uncheckedThumbColor  = colors.textMuted,
+                        uncheckedTrackColor  = colors.surface1,
+                        uncheckedBorderColor = colors.hairlineStrong,
+                    ),
+                )
+            }
+        }
     }
 }
 
-/**
- * Fluid Glide liquid-glass segmented preset selector for quick speed jumps.
- * Glides a draw-phase liquid glass lens across presets, and fades the lens out
- * cleanly when the user dials a custom intermediate speed (e.g. 1.45×).
- */
 @Composable
 private fun LiquidGlassSpeedPresetBar(
     presets: List<Float>,
@@ -476,10 +536,6 @@ private fun LiquidGlassSpeedPresetBar(
     }
 }
 
-/**
- * Machined horizontal exposure-style Liquid Glass dial with 0.05× tick spacing,
- * spring-snapped detent release, luminous center needle, and haptic ticks.
- */
 @Composable
 private fun SpeedRulerDial(
     speed: Float,
@@ -520,7 +576,6 @@ private fun SpeedRulerDial(
                     scope.launch { dialSpeed.stop() }
                 },
                 state = rememberDraggableState { deltaPx ->
-                    // Dragging left increases speed, dragging right decreases speed (like a physical wheel)
                     val deltaSpeed = (-deltaPx / pxPerStep) * SpeedStep
                     val nextRaw = (dialSpeed.value + deltaSpeed).coerceIn(MinSpeed, MaxSpeed)
                     scope.launch { dialSpeed.snapTo(nextRaw) }
@@ -549,7 +604,6 @@ private fun SpeedRulerDial(
             val currentVal = dialSpeed.value
             val totalSteps = ((MaxSpeed - MinSpeed) / SpeedStep).roundToInt()
 
-            // Subtle luminous glow behind the fixed center needle
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -569,7 +623,7 @@ private fun SpeedRulerDial(
                 val x = centerX + stepsFromCurrent * pxPerStep
                 if (x < -16f || x > size.width + 16f) continue
 
-                val isMajor = i % 5 == 0      // every 0.25x
+                val isMajor = i % 5 == 0
                 val isUnity = abs(tickSpeed - 1.0f) < 0.001f
 
                 val tickHeight = when {
@@ -598,7 +652,6 @@ private fun SpeedRulerDial(
                 )
             }
 
-            // Fixed center needle with specular top cap
             drawLine(
                 color       = colors.accent,
                 start       = Offset(centerX, 7.dp.toPx()),
@@ -613,7 +666,6 @@ private fun SpeedRulerDial(
             )
         }
 
-        // Edge fade masks for optical depth
         Box(
             modifier = Modifier
                 .width(38.dp)
@@ -637,11 +689,13 @@ private fun PlaybackSpeedDialPreview() {
     SelectTubeTheme {
         Surface(color = SelectTubeTheme.colors.surface1) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = 1.45f,
-                skipSilenceEnabled  = true,
-                onSpeedChange       = {},
-                onSkipSilenceChange = {},
-                onDismiss           = {},
+                playbackSpeed        = 1.45f,
+                skipSilenceEnabled   = true,
+                stableVolumeEnabled  = true,
+                onSpeedChange        = {},
+                onSkipSilenceChange  = {},
+                onStableVolumeChange = {},
+                onDismiss            = {},
             )
         }
     }
