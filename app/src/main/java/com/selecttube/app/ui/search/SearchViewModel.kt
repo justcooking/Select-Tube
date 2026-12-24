@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.search
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistWithCount
@@ -8,6 +9,8 @@ import com.selecttube.app.data.repository.LocalPlaylistRepository
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.domain.Channel
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.ui.common.VideoActionTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -200,11 +203,12 @@ class SearchViewModel @Inject constructor(
                     )
                 }
             } catch (e: Throwable) {
+                Log.e("SearchViewModel", "Search failed for query='$currentQuery'", e)
                 _uiState.update {
                     it.copy(
                         results = emptyList(),
                         isLoading = false,
-                        errorMessage = e.localizedMessage ?: "Failed to perform search. Please check connection.",
+                        errorMessage = ErrorTranslator.translate(e, ErrorContext.SEARCH).message,
                     )
                 }
             }

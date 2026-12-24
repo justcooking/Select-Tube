@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.feed
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistWithCount
@@ -17,6 +18,8 @@ import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.ChannelVideosPage
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.domain.Channel
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.ui.common.VideoActionTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -325,12 +328,13 @@ class FeedViewModel @Inject constructor(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
+                                Log.e("FeedViewModel", "Failed to load initial feed videos for ${channel.channelId}", e)
                                 ChannelVideosPage(
                                     items = emptyList(),
                                     canonicalChannelId = channel.channelId,
                                     tabExtractor = null,
                                     nextPage = null,
-                                    error = e.message ?: "Failed to load channel videos",
+                                    error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
                                 )
                             }
                         }
@@ -409,12 +413,13 @@ class FeedViewModel @Inject constructor(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            Log.e("FeedViewModel", "Failed to load more feed videos for $channelId", e)
                             ChannelVideosPage(
                                 items = emptyList(),
                                 canonicalChannelId = existing?.canonicalChannelId ?: channelId,
                                 tabExtractor = existing?.extractor,
                                 nextPage = existing?.nextPage,
-                                error = e.message ?: "Failed to load channel videos",
+                                error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
                             )
                         }
                         channelId to page

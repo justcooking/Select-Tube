@@ -1,6 +1,9 @@
 package com.selecttube.app.data.youtube
 
+import android.util.Log
 import com.selecttube.app.domain.Channel
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -455,12 +458,13 @@ class YouTubeRepository @Inject constructor() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.e("YouTubeRepository", "Failed to load channel videos for $canonicalId", e)
             ChannelVideosPage(
                 items = emptyList(),
                 canonicalChannelId = canonicalId,
                 tabExtractor = null,
                 nextPage = null,
-                error = e.message ?: "Failed to load channel videos",
+                error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
             )
         }
     }
@@ -483,12 +487,13 @@ class YouTubeRepository @Inject constructor() {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Log.e("YouTubeRepository", "Failed to load next channel videos page for $canonicalChannelId", e)
             ChannelVideosPage(
                 items = emptyList(),
                 canonicalChannelId = canonicalChannelId,
                 tabExtractor = tabExtractor,
                 nextPage = page,
-                error = e.message ?: "Failed to load channel videos",
+                error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
             )
         }
     }

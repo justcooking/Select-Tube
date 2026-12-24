@@ -91,6 +91,12 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WifiOff
+import com.selecttube.app.ui.common.ErrorKind
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -1893,34 +1899,63 @@ fun PlayerScreen(
                     }
 
                     // Error overlay
-                    if (!isInPipMode && state.error != null && progress > 0.5f) {
+                    val activeError = state.userError
+                    if (!isInPipMode && activeError != null && progress > 0.5f) {
+                        val errorIcon = when (activeError.kind) {
+                            ErrorKind.UPCOMING -> Icons.Rounded.Schedule
+                            ErrorKind.RESTRICTED -> Icons.Rounded.Lock
+                            ErrorKind.UNAVAILABLE -> Icons.Rounded.Block
+                            ErrorKind.NETWORK -> Icons.Rounded.WifiOff
+                            ErrorKind.GENERIC -> Icons.Rounded.ErrorOutline
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.85f))
-                                .padding(16.dp),
+                                .background(Color.Black.copy(alpha = 0.86f))
+                                .padding(20.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Warning,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(36.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .background(
+                                            Color.White.copy(alpha = 0.10f),
+                                            shape = CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = errorIcon,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(
+                                            alpha = if (activeError.kind == ErrorKind.UPCOMING) 0.92f else 0.82f,
+                                        ),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                                Text(
+                                    text = activeError.title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    text = state.error.orEmpty(),
-                                    color = Color.White,
+                                    text = activeError.message,
+                                    color = Color.White.copy(alpha = 0.72f),
                                     style = MaterialTheme.typography.bodyMedium,
                                     textAlign = TextAlign.Center,
                                 )
-                                Button(onClick = { viewModel.retry() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null)
-                                    Spacer(modifier = Modifier.size(8.dp))
-                                    Text("Retry")
+                                if (activeError.canRetry) {
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Button(onClick = { viewModel.retry() }) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null)
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text("Retry")
+                                    }
                                 }
                             }
                         }

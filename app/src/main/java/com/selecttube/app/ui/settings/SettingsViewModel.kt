@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.settings
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.preferences.AppMode
@@ -8,6 +9,8 @@ import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.update.AppReleaseInfo
 import com.selecttube.app.data.update.AppUpdateManager
 import com.selecttube.app.data.update.UpdateState
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -347,7 +350,8 @@ class SettingsViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
-                    _updateState.value = UpdateState.Error(error.message ?: "Failed to check for updates.")
+                    Log.e("SettingsViewModel", "Failed to check for updates", error)
+                    _updateState.value = UpdateState.Error(ErrorTranslator.translate(error, ErrorContext.UPDATE).message)
                 }
             )
         }

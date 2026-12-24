@@ -6,8 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -223,8 +226,9 @@ class AppUpdateManager @Inject constructor(
 
             emit(UpdateState.ReadyToInstall(targetFile, release))
         } catch (e: Exception) {
+            Log.e("AppUpdateManager", "Failed to download update APK", e)
             targetFile.delete()
-            emit(UpdateState.Error(e.message ?: "Failed to download update."))
+            emit(UpdateState.Error(ErrorTranslator.translate(e, ErrorContext.UPDATE).message))
         }
     }.flowOn(Dispatchers.IO)
 
@@ -269,7 +273,12 @@ class AppUpdateManager @Inject constructor(
 
             context.startActivity(installIntent)
         } catch (e: Exception) {
-            Toast.makeText(context, "Could not open installer: ${e.message}", Toast.LENGTH_LONG).show()
+            Log.e("AppUpdateManager", "Could not open package installer", e)
+            Toast.makeText(
+                context,
+                "Couldn't open the installer on this device. Please try again.",
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 

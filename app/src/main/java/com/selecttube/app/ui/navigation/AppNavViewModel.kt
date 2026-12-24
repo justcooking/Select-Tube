@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.navigation
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
@@ -10,6 +11,9 @@ import com.selecttube.app.data.youtube.ResolvedPlaybackInfo
 import com.selecttube.app.data.youtube.StreamResolver
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.deeplink.DeepLinkManager
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorKind
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.util.PasswordSecurity
 import com.selecttube.app.util.YouTubeLink
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -130,9 +134,11 @@ class AppNavViewModel @Inject constructor(
                 )
             }
         } catch (e: Exception) {
+            Log.e("AppNavViewModel", "Failed to resolve video link: $videoId", e)
+            val err = ErrorTranslator.translate(e, ErrorContext.LINK)
             _dialogState.value = IncomingLinkDialogState.MessageDialog(
-                title = "Unable to Load Video",
-                message = e.localizedMessage ?: "Could not resolve video information.",
+                title = err.title,
+                message = err.message,
             )
         }
     }
@@ -164,9 +170,11 @@ class AppNavViewModel @Inject constructor(
                 )
             }
         } catch (e: Exception) {
+            Log.e("AppNavViewModel", "Failed to resolve channel link: $queryOrUrl", e)
+            val err = ErrorTranslator.translate(e, ErrorContext.LINK)
             _dialogState.value = IncomingLinkDialogState.MessageDialog(
-                title = "Error",
-                message = e.localizedMessage ?: "Failed to find channel.",
+                title = err.title,
+                message = err.message,
             )
         }
     }
@@ -243,9 +251,16 @@ class AppNavViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("AppNavViewModel", "Failed to add channel: ${current.channelId}", e)
+                val translated = ErrorTranslator.translate(e, ErrorContext.CHANNEL)
+                val friendlyMsg = if (translated.kind == ErrorKind.GENERIC) {
+                    "Couldn't add this channel right now. Please try again."
+                } else {
+                    translated.message
+                }
                 _dialogState.update {
                     if (it is IncomingLinkDialogState.ChannelNotAllowed) {
-                        it.copy(isResolvingAdd = false, errorMessage = "Failed to add channel: ${e.message}")
+                        it.copy(isResolvingAdd = false, errorMessage = friendlyMsg)
                     } else it
                 }
             }

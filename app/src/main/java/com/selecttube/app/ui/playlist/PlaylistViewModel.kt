@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.playlist
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,9 @@ import com.selecttube.app.data.repository.LocalPlaylistRepository
 import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.YouTubeRepository
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorKind
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -180,11 +184,12 @@ class PlaylistViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("PlaylistViewModel", "Failed to load playlist: $playlistIdParam", e)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        error = "Failed to load playlist: ${e.message ?: "Network error"}",
+                        error = ErrorTranslator.translate(e, ErrorContext.PLAYLIST).message,
                     )
                 }
             }
@@ -250,10 +255,17 @@ class PlaylistViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("PlaylistViewModel", "Failed to add playlist: ${playlist.playlistId}", e)
+                val translated = ErrorTranslator.translate(e, ErrorContext.PLAYLIST)
+                val friendlyMsg = if (translated.kind == ErrorKind.GENERIC) {
+                    "Couldn't add this playlist right now. Please try again."
+                } else {
+                    translated.message
+                }
                 _uiState.update {
                     it.copy(
                         isAdding = false,
-                        addError = "Failed to add playlist: ${e.message}",
+                        addError = friendlyMsg,
                     )
                 }
             }

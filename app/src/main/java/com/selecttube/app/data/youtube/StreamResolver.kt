@@ -99,14 +99,11 @@ class StreamResolver @Inject constructor() {
         val streamInfo = try {
             StreamInfo.getInfo(youtubeService, fullUrl)
         } catch (e: ExtractionException) {
-            throw StreamResolutionException(
-                "Cannot play this video: ${e.message ?: "it may be private, age-restricted, or removed"}.",
-                e,
-            )
+            throw StreamResolutionException(e.message ?: "Extraction failed", e)
         } catch (e: IOException) {
-            throw StreamResolutionException("Network error while loading video stream.", e)
+            throw StreamResolutionException(e.message ?: "Network error", e)
         } catch (e: Exception) {
-            throw StreamResolutionException("Failed to resolve video: ${e.localizedMessage ?: "unknown error"}", e)
+            throw StreamResolutionException(e.message ?: "Stream resolution failed", e)
         }
 
         streamInfoCache[fullUrl] = streamInfo

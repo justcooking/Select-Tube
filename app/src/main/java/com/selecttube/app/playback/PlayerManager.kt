@@ -47,6 +47,10 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.selecttube.app.data.youtube.PlayableStream
 import com.selecttube.app.data.youtube.ResolvedPlaybackInfo
 import com.selecttube.app.data.youtube.StreamResolver
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorKind
+import com.selecttube.app.ui.common.ErrorTranslator
+import com.selecttube.app.ui.common.UserFacingError
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +98,7 @@ data class PlaybackState(
     val isResolving: Boolean = false,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val error: String? = null,
+    val userError: UserFacingError? = null,
     val videoQuality: String? = null,
     val audioTrack: String? = null,
     val selectedSubtitle: String? = null,
@@ -104,7 +108,10 @@ data class PlaybackState(
     val playbackSpeed: Float = 1.0f,
     val skipSilenceEnabled: Boolean = false,
     val isEnded: Boolean = false,
-)
+) {
+    val error: String?
+        get() = userError?.message
+}
 
 /**
  * Custom MediaSource.Factory that resolves YouTube video streams via an in-memory map.
@@ -369,7 +376,7 @@ class PlayerManager @Inject constructor(
                                 isEnded = true,
                                 isPlaying = false,
                                 isBuffering = false,
-                                error = null,
+                                userError = null,
                             )
                         }
                     } else if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
@@ -380,7 +387,7 @@ class PlayerManager @Inject constructor(
                                 isEnded = true,
                                 isPlaying = false,
                                 isBuffering = false,
-                                error = null,
+                                userError = null,
                             )
                         }
                     }
@@ -509,7 +516,7 @@ class PlayerManager @Inject constructor(
                     it.copy(
                         playbackInfo = nextInfo,
                         isResolving = false,
-                        error = null,
+                        userError = null,
                         videoQuality = quality,
                         audioTrack = audioTrackLabel,
                         selectedSubtitle = null,
@@ -877,7 +884,7 @@ class PlayerManager @Inject constructor(
         _playbackState.update { prev ->
             PlaybackState(
                 isResolving = true,
-                error = null,
+                userError = null,
                 playbackInfo = placeholderInfo,
                 isBackgroundOnly = preserveBackgroundOnly,
                 playbackSpeed = prev.playbackSpeed,
@@ -955,7 +962,7 @@ class PlayerManager @Inject constructor(
                     it.copy(
                         playbackInfo = info,
                         isResolving = false,
-                        error = null,
+                        userError = null,
                         videoQuality = quality,
                         audioTrack = audioTrackLabel,
                         selectedSubtitle = null,
@@ -976,10 +983,11 @@ class PlayerManager @Inject constructor(
                 // Do not surface coroutine cancellation as an error
                 throw e
             } catch (e: Exception) {
+                Log.e(LOG_TAG, "Failed to resolve video stream for $urlOrId", e)
                 _playbackState.update {
                     it.copy(
                         isResolving = false,
-                        error = e.localizedMessage ?: "Failed to resolve video stream.",
+                        userError = ErrorTranslator.translate(e, ErrorContext.PLAYBACK),
                     )
                 }
                 player.pause()
@@ -1014,7 +1022,7 @@ class PlayerManager @Inject constructor(
             it.copy(
                 isEnded = false,
                 isBuffering = true,
-                error = null,
+                userError = null,
                 currentPositionMs = 0L,
             )
         }
@@ -1403,7 +1411,7 @@ class PlayerManager @Inject constructor(
                 player.play()
             }
 
-            _playbackState.update { it.copy(selectedSubtitle = null, error = null) }
+            _playbackState.update { it.copy(selectedSubtitle = null, userError = null) }
             return
         }
 
@@ -1440,7 +1448,7 @@ class PlayerManager @Inject constructor(
             player.play()
         }
 
-        _playbackState.update { it.copy(selectedSubtitle = subtitleName, error = null) }
+        _playbackState.update { it.copy(selectedSubtitle = subtitleName, userError = null) }
     }
 
     private fun handlePlayerError(error: PlaybackException) {
@@ -1489,7 +1497,7 @@ class PlayerManager @Inject constructor(
                         isPlaying = false,
                         isBuffering = false,
                         isResolving = false,
-                        error = null,
+                        userError = null,
                         currentPositionMs = dur,
                     )
                 }
@@ -1510,7 +1518,7 @@ class PlayerManager @Inject constructor(
                     isPlaying = false,
                     isBuffering = false,
                     isResolving = false,
-                    error = null,
+                    userError = null,
                     currentPositionMs = dur,
                 )
             }
@@ -1532,7 +1540,7 @@ class PlayerManager @Inject constructor(
             Log.w(LOG_TAG, "Mid-video IO/Source error (attempt $sourceRetryCount, code=${error.errorCode}); re-resolving at $resumePosition ms.")
             scope.launch {
                 try {
-                    _playbackState.update { it.copy(isBuffering = true, error = null) }
+                    _playbackState.update { it.copy(isBuffering = true, userError = null) }
                     val freshInfo = streamResolver.reResolve(currentPlaybackInfo!!)
                     currentPlaybackInfo = freshInfo
                     resolvedInfoMap[freshInfo.videoId] = freshInfo
@@ -1560,30 +1568,53 @@ class PlayerManager @Inject constructor(
                         it.copy(
                             playbackInfo = freshInfo,
                             isResolving = false,
-                            error = null,
+                            userError = null,
                         )
                     }
                 } catch (e: Exception) {
+                    Log.e(LOG_TAG, "Failed to renew expired stream", e)
+                    val translated = ErrorTranslator.translate(e, ErrorContext.PLAYBACK)
                     _playbackState.update {
                         it.copy(
                             isResolving = false,
                             isBuffering = false,
-                            error = "Video stream expired and could not be renewed. Tap Retry.",
+                            userError = if (translated.kind == ErrorKind.GENERIC) {
+                                UserFacingError(
+                                    title = "Stream Expired",
+                                    message = "This video stream expired and couldn't be renewed. Tap Retry to reload.",
+                                    kind = ErrorKind.NETWORK,
+                                    canRetry = true,
+                                )
+                            } else {
+                                translated
+                            },
                         )
                     }
                 }
             }
         } else {
-            val userFriendlyError = when {
-                is403 -> "Stream expired. Tap Retry to reload."
-                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
-                    "Network connection lost. Please check your internet connection."
-                else -> error.localizedMessage ?: "Playback error"
+            val userFacingError = when {
+                is403 -> UserFacingError(
+                    title = "Stream Expired",
+                    message = "This video stream expired. Tap Retry to reload.",
+                    kind = ErrorKind.NETWORK,
+                    canRetry = true,
+                )
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    UserFacingError(
+                        title = "Connection Lost",
+                        message = "Couldn't connect right now. Check your internet connection and try again.",
+                        kind = ErrorKind.NETWORK,
+                        canRetry = true,
+                    )
+                else -> ErrorTranslator.translate(error, ErrorContext.PLAYBACK)
             }
             _playbackState.update {
                 it.copy(
-                    error = userFriendlyError,
+                    userError = userFacingError,
                     isResolving = false,
+                    isBuffering = false,
                 )
             }
         }

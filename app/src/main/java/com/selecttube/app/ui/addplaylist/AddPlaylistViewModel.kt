@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.addplaylist
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
@@ -9,6 +10,9 @@ import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.youtube.PlaylistNotFoundException
 import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.YouTubeRepository
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorKind
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,12 +88,19 @@ class AddPlaylistViewModel @Inject constructor(
                 stagePlaylist(resolved)
                 _uiState.update { it.copy(isResolving = false, linkInput = "") }
             } catch (e: PlaylistNotFoundException) {
-                _uiState.update { it.copy(isResolving = false, errorMessage = e.message) }
-            } catch (e: Exception) {
+                Log.w("AddPlaylistViewModel", "Playlist not found for input='$input'", e)
                 _uiState.update {
                     it.copy(
                         isResolving = false,
-                        errorMessage = "Failed to resolve playlist. Verify the URL or try searching."
+                        errorMessage = "Couldn't find that playlist. Make sure it's public and the link is valid.",
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("AddPlaylistViewModel", "Failed to resolve playlist input='$input'", e)
+                _uiState.update {
+                    it.copy(
+                        isResolving = false,
+                        errorMessage = ErrorTranslator.translate(e, ErrorContext.PLAYLIST).message,
                     )
                 }
             }
@@ -112,10 +123,11 @@ class AddPlaylistViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("AddPlaylistViewModel", "Playlist search failed for query='$query'", e)
                 _uiState.update {
                     it.copy(
                         isSearching = false,
-                        errorMessage = "Search failed. Check network connection."
+                        errorMessage = ErrorTranslator.translate(e, ErrorContext.SEARCH).message,
                     )
                 }
             }
@@ -197,10 +209,17 @@ class AddPlaylistViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("AddPlaylistViewModel", "Failed to save playlists", e)
+                val translated = ErrorTranslator.translate(e, ErrorContext.PLAYLIST)
+                val friendlyMsg = if (translated.kind == ErrorKind.GENERIC) {
+                    "Couldn't save your playlists right now. Please try again."
+                } else {
+                    translated.message
+                }
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        errorMessage = "Failed to save playlists: ${e.message}",
+                        errorMessage = friendlyMsg,
                     )
                 }
             }

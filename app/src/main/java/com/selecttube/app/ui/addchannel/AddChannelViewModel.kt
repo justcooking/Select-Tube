@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.addchannel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
@@ -11,6 +12,8 @@ import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.youtube.ChannelNotFoundException
 import com.selecttube.app.data.youtube.ResolvedChannel
 import com.selecttube.app.data.youtube.YouTubeRepository
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,10 +146,11 @@ class AddChannelViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
+                Log.e("AddChannelViewModel", "Channel search failed for query='$query'", e)
                 _uiState.update {
                     it.copy(
                         isSearching = false,
-                        errorMessage = "Search failed: ${e.message ?: "network error"}",
+                        errorMessage = ErrorTranslator.translate(e, ErrorContext.SEARCH).message,
                     )
                 }
             }
@@ -199,17 +203,19 @@ class AddChannelViewModel @Inject constructor(
                 addResolvedChannelToStaged(resolved)
                 _uiState.update { it.copy(isResolving = false, directInput = "") }
             } catch (e: ChannelNotFoundException) {
+                Log.w("AddChannelViewModel", "Channel not found for input='$input'", e)
                 _uiState.update {
                     it.copy(
                         isResolving = false,
-                        errorMessage = e.message ?: "Channel could not be found.",
+                        errorMessage = "Couldn't find that channel. Check the URL, handle, or ID and try again.",
                     )
                 }
             } catch (e: Exception) {
+                Log.e("AddChannelViewModel", "Failed to resolve channel input='$input'", e)
                 _uiState.update {
                     it.copy(
                         isResolving = false,
-                        errorMessage = "Failed to resolve channel: ${e.message ?: "Unknown error"}",
+                        errorMessage = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
                     )
                 }
             }

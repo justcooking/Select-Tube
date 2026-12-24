@@ -1,5 +1,6 @@
 package com.selecttube.app.ui.channel
 
+import android.util.Log
 import com.selecttube.app.data.preferences.AppMode
 
 import androidx.lifecycle.SavedStateHandle
@@ -17,6 +18,8 @@ import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.domain.Channel
+import com.selecttube.app.ui.common.ErrorContext
+import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -343,11 +346,12 @@ class ChannelViewModel @Inject constructor(
                     loadCategoryVideos(_uiState.value.selectedCategory, isRefresh = isRefresh)
                 }
             } catch (e: Exception) {
+                Log.e("ChannelViewModel", "Failed to load channel profile: $query", e)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        error = e.localizedMessage ?: "Failed to load channel details.",
+                        error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
                     )
                 }
             }
