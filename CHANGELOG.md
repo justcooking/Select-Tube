@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.4.2
+## v1.5.0
 - **Fresh, cleaner player bar + Share button!** We trimmed the text off the player buttons so they sit evenly in a sleek 5-icon row—and added a brand-new Share button to send videos to friends in one tap.
 - **Stable Volume is here!** No more riding your volume buttons between quiet and loud videos. Flip on **Stable volume** right inside the speed menu to keep every video at a comfortable, even level.
 - **One-tap Play/Pause in Background mode!** When you're already listening in the background, tapping the headphones button now pauses and resumes right away—no more jumping back into video mode first.
