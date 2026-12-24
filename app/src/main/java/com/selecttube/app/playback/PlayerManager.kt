@@ -21,6 +21,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -28,6 +29,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -107,6 +110,7 @@ data class PlaybackState(
     val videoHeight: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val skipSilenceEnabled: Boolean = false,
+    val stableVolumeEnabled: Boolean = false,
     val isEnded: Boolean = false,
 ) {
     val error: String?
@@ -210,12 +214,16 @@ private class CustomMediaSourceFactory(
     }
 }
 
+@UnstableApi
 @Singleton
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val streamResolver: StreamResolver,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
+
+    // Real-time PCM loudness leveler plugged directly into DefaultAudioSink
+    private val stableVolumeAudioProcessor = StableVolumeAudioProcessor()
 
     // In-memory map of videoId -> PlayableStream and ResolvedPlaybackInfo
     private val streamMap = ConcurrentHashMap<String, PlayableStream>()
@@ -264,6 +272,18 @@ class PlayerManager @Inject constructor(
     val player: ExoPlayer = ExoPlayer.Builder(
         context,
         object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(stableVolumeAudioProcessor))
+                    .build()
+            }
+
             override fun buildTextRenderers(
                 context: Context,
                 output: TextOutput,
@@ -379,7 +399,7 @@ class PlayerManager @Inject constructor(
                                 userError = null,
                             )
                         }
-                    } else if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
+                    } else if (hasNextInQueue()) {
                         playNextFromQueue()
                     } else {
                         _playbackState.update {
@@ -557,6 +577,8 @@ class PlayerManager @Inject constructor(
             }
         }
     }
+
+    fun hasNextInQueue(): Boolean = _currentQueueIndex.value in 0 until (_queue.value.size - 1)
 
     private fun resolveValidDurationMs(fallbackMs: Long): Long {
         val raw = player.duration
@@ -889,6 +911,7 @@ class PlayerManager @Inject constructor(
                 isBackgroundOnly = preserveBackgroundOnly,
                 playbackSpeed = prev.playbackSpeed,
                 skipSilenceEnabled = prev.skipSilenceEnabled,
+                stableVolumeEnabled = prev.stableVolumeEnabled,
             )
         }
 
@@ -1068,6 +1091,7 @@ class PlayerManager @Inject constructor(
         player.clearMediaItems()
         player.setPlaybackSpeed(1.0f)
         player.skipSilenceEnabled = false
+        stableVolumeAudioProcessor.enabled = false
         currentPlaybackInfo = null
         lastUrlOrId = null
         resolvedInfoMap.clear()
@@ -1221,10 +1245,24 @@ class PlayerManager @Inject constructor(
         _playbackState.update { it.copy(skipSilenceEnabled = enabled) }
     }
 
+    fun setStableVolumeEnabled(enabled: Boolean) {
+        stableVolumeAudioProcessor.enabled = enabled
+        _playbackState.update { it.copy(stableVolumeEnabled = enabled) }
+    }
+
     fun setBackgroundOnly(enabled: Boolean) {
-        if (_playbackState.value.isBackgroundOnly == enabled) return
-        _playbackState.update { it.copy(isBackgroundOnly = enabled) }
-        setVideoTrackDisabled(shouldDisableVideoTrack(isAppInBackground, enabled))
+        if (_playbackState.value.isBackgroundOnly != enabled) {
+            _playbackState.update { it.copy(isBackgroundOnly = enabled) }
+            setVideoTrackDisabled(shouldDisableVideoTrack(isAppInBackground, enabled))
+        }
+        if (enabled && !player.isPlaying && currentPlaybackInfo != null) {
+            if (_playbackState.value.isEnded) {
+                replay()
+            } else {
+                player.play()
+                startPlaybackService()
+            }
+        }
     }
 
     fun setAppInBackground(inBackground: Boolean) {
@@ -1503,7 +1541,7 @@ class PlayerManager @Inject constructor(
                 }
                 return
             }
-            if (_currentQueueIndex.value in 0 until (_queue.value.size - 1)) {
+            if (hasNextInQueue()) {
                 Log.w(LOG_TAG, "IO/HTTP error at end of video (pos=$pos, dur=$dur); advancing to next video in queue.")
                 scope.launch {
                     playNextFromQueue()

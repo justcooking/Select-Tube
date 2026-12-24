@@ -1,9 +1,10 @@
-﻿package com.selecttube.app.ui.player
+package com.selecttube.app.ui.player
 
 import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -84,6 +85,7 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -359,7 +361,7 @@ fun PlayerScreen(
     var isAudioMenuOpen by rememberSaveable { mutableStateOf(false) }
     var isSubtitleMenuOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Subtitle cues state â€” updated via Player.Listener, cleared when subtitle changes/disabled
+    // Subtitle cues state — updated via Player.Listener, cleared when subtitle changes/disabled
     var currentCues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
 
     LaunchedEffect(state.selectedSubtitle) {
@@ -1009,23 +1011,35 @@ fun PlayerScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // Action buttons row: Background, Pop-up (PiP), Queue, Speed
+                        // Icon-only action buttons row: Background (doubles as Play/Pause), Pop-up (PiP), Queue, Speed, Share
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             PlayerActionBarButton(
-                                icon = Icons.Default.Headphones,
-                                label = "Background",
+                                icon = when {
+                                    !state.isBackgroundOnly -> Icons.Default.Headphones
+                                    state.isPlaying -> Icons.Default.Pause
+                                    else -> Icons.Default.PlayArrow
+                                },
+                                label = when {
+                                    !state.isBackgroundOnly -> "Play in background"
+                                    state.isPlaying -> "Pause background audio"
+                                    else -> "Resume background audio"
+                                },
                                 active = state.isBackgroundOnly,
                                 onClick = {
-                                    if (isFullscreen) {
-                                        isFullscreen = false
-                                        enteredViaAutoRotate = false
-                                        hasSeenLandscapeOrientation = false
-                                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    if (state.isBackgroundOnly) {
+                                        viewModel.togglePlayPause()
+                                    } else {
+                                        if (isFullscreen) {
+                                            isFullscreen = false
+                                            enteredViaAutoRotate = false
+                                            hasSeenLandscapeOrientation = false
+                                            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        }
+                                        viewModel.setBackgroundOnly(true)
                                     }
-                                    viewModel.setBackgroundOnly(true)
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1060,16 +1074,42 @@ fun PlayerScreen(
                                 modifier = Modifier.weight(1f),
                             )
 
-                            val speedActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
+                            val speedActive = state.playbackSpeed != 1.0f ||
+                                state.skipSilenceEnabled ||
+                                state.stableVolumeEnabled
                             PlayerActionBarButton(
                                 icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
                                 label = buildString {
+                                    append("Speed ")
                                     append(formatSpeedLabel(state.playbackSpeed))
-                                    if (state.skipSilenceEnabled) append(" • Skip")
+                                    if (state.skipSilenceEnabled) append(" • Skip silence")
+                                    if (state.stableVolumeEnabled) append(" • Stable volume")
                                 },
                                 active = speedActive,
                                 onClick = {
                                     showSpeedSheet = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+
+                            val shareInfo = state.playbackInfo
+                            PlayerActionBarButton(
+                                icon = Icons.Default.Share,
+                                label = "Share",
+                                enabled = shareInfo != null && shareInfo.videoId.isNotBlank(),
+                                onClick = {
+                                    val info = shareInfo ?: return@PlayerActionBarButton
+                                    val shareUrl = if (info.videoId.isNotBlank()) {
+                                        "https://youtu.be/${info.videoId}"
+                                    } else {
+                                        info.originalUrl
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, info.title)
+                                        putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share video"))
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1610,11 +1650,13 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        // Speed & Skip Silence button
-                                        val isSpeedOrSkipActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
+                                        // Speed, Skip Silence & Stable Volume button
+                                        val isSpeedOrSkipActive = state.playbackSpeed != 1.0f ||
+                                            state.skipSilenceEnabled ||
+                                            state.stableVolumeEnabled
                                         PlayerTopOverlayIconPill(
                                             icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
-                                            contentDescription = "Playback speed & skip silence",
+                                            contentDescription = "Playback speed, skip silence & stable volume",
                                             label = formatSpeedLabel(state.playbackSpeed),
                                             tint = if (isSpeedOrSkipActive) colors.onAccent else Color(0xFFF2F0EB),
                                             containerColor = if (isSpeedOrSkipActive) colors.accent else Color(0x8C000000),
@@ -1974,7 +2016,7 @@ fun PlayerScreen(
         }
     }
 
-    // â”€â”€ Bedtime restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Bedtime restriction dialog ───────────────────────────────────────────
     if (parentalRestriction.isBedtimeRestricted) {
         AlertDialog(
             onDismissRequest = { /* Modal: require action */ },
@@ -1989,7 +2031,7 @@ fun PlayerScreen(
             title = { Text("Bedtime Schedule Active") },
             text = {
                 Text(
-                    "It's bedtime! ðŸŒ™ Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
+                    "It's bedtime! 🌙 Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2009,7 +2051,7 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Daily Screen Time restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Daily Screen Time restriction dialog ───────────────────────────────────
     if (parentalRestriction.isScreenTimeRestricted) {
         AlertDialog(
             onDismissRequest = { /* Modal: require action */ },
@@ -2024,7 +2066,7 @@ fun PlayerScreen(
             title = { Text("Daily Limit Reached") },
             text = {
                 Text(
-                    "You've reached your daily screen time limit! â³ Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
+                    "You've reached your daily screen time limit! ⏳ Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2044,7 +2086,7 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Parental Unlock Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Parental Unlock Dialog ───────────────────────────────────────────────
     if (parentalRestriction.showUnlockDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissParentalUnlockDialog() },
@@ -2087,7 +2129,7 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Queue Management Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Queue Management Bottom Sheet ─────────────────────────────────────────
     if (showQueueSheet) {
         PlayerQueueBottomSheet(
             queue = queue,
@@ -2119,7 +2161,7 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Sleep Timer Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Sleep Timer Dialog ────────────────────────────────────────────────────
     if (showSleepTimerDialog) {
         SleepTimerDialog(
             sleepTimer = sleepTimer,
@@ -2141,7 +2183,7 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Save Queue as Playlist Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Save Queue as Playlist Dialog ─────────────────────────────────────────
     if (showSavePlaylistDialog) {
         SaveQueueToPlaylistDialog(
             currentVideo = state.playbackInfo,
@@ -2172,11 +2214,12 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Playback Speed & Skip Silence Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Playback Speed, Skip Silence & Stable Volume Sheet ────────────────────
     if (showSpeedSheet) {
         PlaybackSpeedDialSheet(
             playbackSpeed = state.playbackSpeed,
             skipSilenceEnabled = state.skipSilenceEnabled,
+            stableVolumeEnabled = state.stableVolumeEnabled,
             onSpeedChange = { speed ->
                 viewModel.setPlaybackSpeed(speed)
                 lastUserInteractionTime = System.currentTimeMillis()
@@ -2185,13 +2228,17 @@ fun PlayerScreen(
                 viewModel.setSkipSilenceEnabled(enabled)
                 lastUserInteractionTime = System.currentTimeMillis()
             },
+            onStableVolumeChange = { enabled ->
+                viewModel.setStableVolumeEnabled(enabled)
+                lastUserInteractionTime = System.currentTimeMillis()
+            },
             onDismiss = {
                 showSpeedSheet = false
             },
         )
     }
 
-    // â”€â”€ Video Chapters Section Sheet (YouTube-style section cards) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Video Chapters Section Sheet (YouTube-style section cards) ────────────
     if (showChaptersSheet) {
         val chaptersList = state.playbackInfo?.chapters.orEmpty()
         PlayerChaptersSheet(
