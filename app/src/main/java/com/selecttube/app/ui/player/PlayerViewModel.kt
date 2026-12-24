@@ -252,8 +252,16 @@ class PlayerViewModel @Inject constructor(
         playerManager.setSkipSilenceEnabled(enabled)
     }
 
+    fun setStableVolumeEnabled(enabled: Boolean) {
+        playerManager.setStableVolumeEnabled(enabled)
+    }
+
     fun setBackgroundOnly(enabled: Boolean) {
         playerManager.setBackgroundOnly(enabled)
+    }
+
+    fun toggleBackgroundAudioPlayback() {
+        playerManager.toggleBackgroundAudioPlayback()
     }
 
     fun playInBackground(

@@ -3,14 +3,30 @@ package com.selecttube.app.playback
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import com.selecttube.app.MainActivity
 import com.selecttube.app.R
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArraySet
 import javax.inject.Inject
 
 private const val LOG_TAG = "SelectTubeMedia"
@@ -24,6 +40,86 @@ internal fun shouldKeepPlaybackForeground(
     playWhenReady: Boolean,
 ): Boolean = startInForegroundRequired || isResolving || playWhenReady
 
+/**
+ * ForwardingPlayer that exposes Select Tube's Kotlin queue to Android's MediaSession / SystemUI.
+ *
+ * Without this, ExoPlayer only knows about the currently playing item until the next item finishes
+ * preloading, causing SystemUI to hide the Next (⏭️) transport button on the lock screen and
+ * notification shade.
+ */
+@OptIn(UnstableApi::class)
+private class QueueAwareForwardingPlayer(
+    player: Player,
+    private val playerManager: PlayerManager,
+) : ForwardingPlayer(player) {
+
+    private val listeners = CopyOnWriteArraySet<Player.Listener>()
+
+    override fun addListener(listener: Player.Listener) {
+        listeners.add(listener)
+        super.addListener(listener)
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        listeners.remove(listener)
+        super.removeListener(listener)
+    }
+
+    fun notifyQueueCommandsChanged() {
+        val commands = availableCommands
+        for (listener in listeners) {
+            listener.onAvailableCommandsChanged(commands)
+        }
+    }
+
+    override fun getAvailableCommands(): Player.Commands {
+        val builder = super.getAvailableCommands().buildUpon()
+        if (playerManager.hasNextInQueue()) {
+            builder.add(Player.COMMAND_SEEK_TO_NEXT)
+            builder.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        }
+        if (playerManager.hasPreviousInQueue() || mediaItemCount > 0) {
+            builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        }
+        return builder.build()
+    }
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        availableCommands.contains(command)
+
+    override fun hasNextMediaItem(): Boolean =
+        playerManager.hasNextInQueue() || super.hasNextMediaItem()
+
+    override fun hasPreviousMediaItem(): Boolean =
+        playerManager.hasPreviousInQueue() || super.hasPreviousMediaItem()
+
+    override fun seekToNext() {
+        if (playerManager.hasNextInQueue()) {
+            playerManager.playNextFromQueue()
+        } else {
+            super.seekToNext()
+        }
+    }
+
+    override fun seekToNextMediaItem() {
+        if (playerManager.hasNextInQueue()) {
+            playerManager.playNextFromQueue()
+        } else {
+            super.seekToNextMediaItem()
+        }
+    }
+
+    override fun seekToPrevious() {
+        playerManager.playPrevious()
+    }
+
+    override fun seekToPreviousMediaItem() {
+        playerManager.playPrevious()
+    }
+}
+
+@OptIn(UnstableApi::class)
 @AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
 
@@ -31,9 +127,59 @@ class PlaybackService : MediaSessionService() {
     lateinit var playerManager: PlayerManager
 
     private var mediaSession: MediaSession? = null
+    private var forwardingPlayer: QueueAwareForwardingPlayer? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // Set to true once we have called startForeground() this service lifecycle.
     private var isForegroundStarted = false
+
+    private val seekBackCommand = SessionCommand(ACTION_SEEK_BACKWARD_10, Bundle.EMPTY)
+    private val seekForwardCommand = SessionCommand(ACTION_SEEK_FORWARD_10, Bundle.EMPTY)
+
+    private val customLayoutButtons: List<CommandButton> by lazy {
+        listOf(
+            CommandButton.Builder()
+                .setDisplayName("Rewind 10s")
+                .setIconResId(R.drawable.ic_replay_10)
+                .setSessionCommand(seekBackCommand)
+                .build(),
+            CommandButton.Builder()
+                .setDisplayName("Forward 10s")
+                .setIconResId(R.drawable.ic_forward_10)
+                .setSessionCommand(seekForwardCommand)
+                .build(),
+        )
+    }
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                .buildUpon()
+                .add(seekBackCommand)
+                .add(seekForwardCommand)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                ACTION_SEEK_BACKWARD_10 -> playerManager.seekBackward(10_000L)
+                ACTION_SEEK_FORWARD_10 -> playerManager.seekForward(10_000L)
+                else -> return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -75,11 +221,25 @@ class PlaybackService : MediaSessionService() {
 
         sharedPlayer.addListener(playerListener)
 
-        val session = MediaSession.Builder(this, sharedPlayer)
+        val queuePlayer = QueueAwareForwardingPlayer(sharedPlayer, playerManager)
+        forwardingPlayer = queuePlayer
+
+        val session = MediaSession.Builder(this, queuePlayer)
             .setSessionActivity(sessionActivityPendingIntent)
+            .setCallback(sessionCallback)
+            .setCustomLayout(customLayoutButtons)
             .build()
         mediaSession = session
         addSession(session)
+
+        // Keep notification Next/Previous availability synced live as queue changes
+        serviceScope.launch {
+            combine(playerManager.queue, playerManager.currentQueueIndex) { q, idx ->
+                q.size to idx
+            }.collect {
+                queuePlayer.notifyQueueCommandsChanged()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -156,6 +316,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         Log.d(LOG_TAG, "PlaybackService.onDestroy")
+        serviceScope.cancel()
         playerManager.player.removeListener(playerListener)
         mediaSession?.run {
             removeSession(this)
@@ -163,6 +324,7 @@ class PlaybackService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        forwardingPlayer = null
         isForegroundStarted = false
         super.onDestroy()
     }
@@ -220,5 +382,7 @@ class PlaybackService : MediaSessionService() {
         private const val TAG = "PlaybackService"
         const val CHANNEL_ID = "select_tube_playback_channel"
         const val NOTIFICATION_ID = 1001
+        private const val ACTION_SEEK_BACKWARD_10 = "com.selecttube.app.action.SEEK_BACKWARD_10"
+        private const val ACTION_SEEK_FORWARD_10 = "com.selecttube.app.action.SEEK_FORWARD_10"
     }
 }

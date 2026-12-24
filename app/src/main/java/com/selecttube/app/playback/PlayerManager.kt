@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -21,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -28,6 +30,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -71,6 +75,8 @@ import javax.inject.Singleton
 
 private const val LOG_TAG = "SelectTubeMedia"
 private const val NET_LOG_TAG = "SelectTubeNet"
+private const val AUDIO_PREFS_NAME = "select_tube_audio_prefs"
+private const val KEY_STABLE_VOLUME_ENABLED = "stable_volume_enabled"
 private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 internal fun shouldDisableVideoTrack(isAppInBackground: Boolean, isBackgroundOnly: Boolean): Boolean =
@@ -107,6 +113,7 @@ data class PlaybackState(
     val videoHeight: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val skipSilenceEnabled: Boolean = false,
+    val stableVolumeEnabled: Boolean = false,
     val isEnded: Boolean = false,
 ) {
     val error: String?
@@ -123,6 +130,7 @@ data class PlaybackState(
  * Any attached [MediaItem.subtitleConfigurations] are parsed and merged via [SubtitleExtractor].
  * Any other MediaItem is delegated to [DefaultMediaSourceFactory].
  */
+@OptIn(UnstableApi::class)
 private class CustomMediaSourceFactory(
     private val defaultFactory: DefaultMediaSourceFactory,
     private val progressiveFactory: ProgressiveMediaSource.Factory,
@@ -210,12 +218,18 @@ private class CustomMediaSourceFactory(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Singleton
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val streamResolver: StreamResolver,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
+
+    private val audioPrefs = context.getSharedPreferences(AUDIO_PREFS_NAME, Context.MODE_PRIVATE)
+    private val stableVolumeProcessor = StableVolumeAudioProcessor().apply {
+        enabled = audioPrefs.getBoolean(KEY_STABLE_VOLUME_ENABLED, false)
+    }
 
     // In-memory map of videoId -> PlayableStream and ResolvedPlaybackInfo
     private val streamMap = ConcurrentHashMap<String, PlayableStream>()
@@ -264,6 +278,18 @@ class PlayerManager @Inject constructor(
     val player: ExoPlayer = ExoPlayer.Builder(
         context,
         object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(stableVolumeProcessor))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+            }
+
             override fun buildTextRenderers(
                 context: Context,
                 output: TextOutput,
@@ -293,7 +319,9 @@ class PlayerManager @Inject constructor(
         .setSeekForwardIncrementMs(10_000L)
         .build()
 
-    private val _playbackState = MutableStateFlow(PlaybackState())
+    private val _playbackState = MutableStateFlow(
+        PlaybackState(stableVolumeEnabled = stableVolumeProcessor.enabled),
+    )
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
     private val _queue = MutableStateFlow<List<PlayQueueItem>>(emptyList())
@@ -564,6 +592,12 @@ class PlayerManager @Inject constructor(
         val infoDur = (currentPlaybackInfo?.durationSeconds ?: 0L) * 1000L
         return if (infoDur > 0L) infoDur else fallbackMs
     }
+
+    fun hasNextInQueue(): Boolean =
+        _currentQueueIndex.value in 0 until (_queue.value.size - 1)
+
+    fun hasPreviousInQueue(): Boolean =
+        _currentQueueIndex.value > 0 || _history.value.isNotEmpty()
 
     fun enqueue(item: PlayQueueItem, playNext: Boolean = false) {
         // If nothing is currently loaded or playing, start playing immediately
@@ -889,6 +923,7 @@ class PlayerManager @Inject constructor(
                 isBackgroundOnly = preserveBackgroundOnly,
                 playbackSpeed = prev.playbackSpeed,
                 skipSilenceEnabled = prev.skipSilenceEnabled,
+                stableVolumeEnabled = prev.stableVolumeEnabled,
             )
         }
 
@@ -1073,7 +1108,9 @@ class PlayerManager @Inject constructor(
         resolvedInfoMap.clear()
         _queue.value = emptyList()
         _currentQueueIndex.value = -1
-        _playbackState.update { PlaybackState() }
+        _playbackState.update {
+            PlaybackState(stableVolumeEnabled = stableVolumeProcessor.enabled)
+        }
         setVideoTrackDisabled(isAppInBackground)
     }
 
@@ -1221,10 +1258,35 @@ class PlayerManager @Inject constructor(
         _playbackState.update { it.copy(skipSilenceEnabled = enabled) }
     }
 
+    fun setStableVolumeEnabled(enabled: Boolean) {
+        stableVolumeProcessor.enabled = enabled
+        audioPrefs.edit().putBoolean(KEY_STABLE_VOLUME_ENABLED, enabled).apply()
+        _playbackState.update { it.copy(stableVolumeEnabled = enabled) }
+    }
+
     fun setBackgroundOnly(enabled: Boolean) {
         if (_playbackState.value.isBackgroundOnly == enabled) return
         _playbackState.update { it.copy(isBackgroundOnly = enabled) }
         setVideoTrackDisabled(shouldDisableVideoTrack(isAppInBackground, enabled))
+    }
+
+    /**
+     * Unified Background Audio button action:
+     * - If not yet in background-only mode, switches into background mode and ensures playback is running.
+     * - If already in background-only mode, toggles play/pause directly without leaving background mode.
+     */
+    fun toggleBackgroundAudioPlayback() {
+        if (!_playbackState.value.isBackgroundOnly) {
+            setBackgroundOnly(true)
+            if (_playbackState.value.isEnded) {
+                replay()
+            } else if (!player.isPlaying) {
+                player.play()
+                startPlaybackService()
+            }
+        } else {
+            togglePlayPause()
+        }
     }
 
     fun setAppInBackground(inBackground: Boolean) {

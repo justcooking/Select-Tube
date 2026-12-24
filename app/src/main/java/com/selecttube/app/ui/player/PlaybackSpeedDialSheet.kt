@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -91,20 +93,22 @@ private const val MaxSpeed = 3.00f
 private const val SpeedStep = 0.05f
 
 /**
- * Hardware-inspired Liquid Glass playback speed dial & skip silence sheet.
+ * Hardware-inspired Liquid Glass playback speed dial, skip silence & stable volume sheet.
  *
  * - Precision horizontal ruler dial in Compose Canvas with 0.05× fine ticks, 0.25× major ticks,
  *   luminous center needle, spring-snapped detent release, and haptic feedback on every notch.
  * - Fluid Glide liquid-glass segmented preset bar with velocity-coupled lens physics.
- * - Optical glass sheet chrome with directional specular rim and skip-silence hardware toggle.
+ * - Optical glass sheet chrome with directional specular rim and audio modifier toggles.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaybackSpeedDialSheet(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -127,11 +131,13 @@ internal fun PlaybackSpeedDialSheet(
                 ),
         ) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = playbackSpeed,
-                skipSilenceEnabled  = skipSilenceEnabled,
-                onSpeedChange       = onSpeedChange,
-                onSkipSilenceChange = onSkipSilenceChange,
-                onDismiss           = onDismiss,
+                playbackSpeed        = playbackSpeed,
+                skipSilenceEnabled   = skipSilenceEnabled,
+                stableVolumeEnabled  = stableVolumeEnabled,
+                onSpeedChange        = onSpeedChange,
+                onSkipSilenceChange  = onSkipSilenceChange,
+                onStableVolumeChange = onStableVolumeChange,
+                onDismiss            = onDismiss,
             )
         }
     }
@@ -141,8 +147,10 @@ internal fun PlaybackSpeedDialSheet(
 internal fun PlaybackSpeedDialContent(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -290,65 +298,96 @@ internal fun PlaybackSpeedDialContent(
         Spacer(modifier = Modifier.height(18.dp))
 
         // ── Skip Silence Toggle ─────────────────────────────────────────────
-        val toggleShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .liquidGlassShell(shape = toggleShape)
-                .then(
-                    if (skipSilenceEnabled) {
-                        Modifier.hairlineBorder(shape = toggleShape, color = colors.hairlineStrong)
-                    } else {
-                        Modifier
-                    },
-                )
-                .semantics {
-                    stateDescription = if (skipSilenceEnabled) "On" else "Off"
-                }
-                .tactileClickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSkipSilenceChange(!skipSilenceEnabled)
+        AudioModifierToggleCard(
+            icon = Icons.Default.GraphicEq,
+            title = "Skip silence",
+            subtitle = "Trim silent pauses automatically",
+            checked = skipSilenceEnabled,
+            onCheckedChange = onSkipSilenceChange,
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // ── Stable Volume Toggle ────────────────────────────────────────────
+        AudioModifierToggleCard(
+            icon = Icons.Default.Equalizer,
+            title = "Stable volume",
+            subtitle = "Keep loud and quiet videos at a consistent level",
+            checked = stableVolumeEnabled,
+            onCheckedChange = onStableVolumeChange,
+        )
+    }
+}
+
+@Composable
+private fun AudioModifierToggleCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val toggleShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlassShell(shape = toggleShape)
+            .then(
+                if (checked) {
+                    Modifier.hairlineBorder(shape = toggleShape, color = colors.hairlineStrong)
+                } else {
+                    Modifier
                 },
+            )
+            .semantics {
+                stateDescription = if (checked) "On" else "Off"
+            }
+            .tactileClickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            },
+    ) {
+        Row(
+            modifier          = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier          = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector        = Icons.Default.GraphicEq,
-                    contentDescription = null,
-                    tint               = if (skipSilenceEnabled) colors.accent else colors.textMuted,
-                    modifier           = Modifier.size(20.dp),
+            Icon(
+                imageVector        = icon,
+                contentDescription = null,
+                tint               = if (checked) colors.accent else colors.textMuted,
+                modifier           = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text  = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text  = "Skip silence",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.textPrimary,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text  = "Trim silent pauses automatically",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                }
-                Switch(
-                    checked         = skipSilenceEnabled,
-                    onCheckedChange = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSkipSilenceChange(it)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor    = colors.onAccent,
-                        checkedTrackColor    = colors.accent,
-                        uncheckedThumbColor  = colors.textMuted,
-                        uncheckedTrackColor  = colors.surface1,
-                        uncheckedBorderColor = colors.hairlineStrong,
-                    ),
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text  = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
                 )
             }
+            Switch(
+                checked         = checked,
+                onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(it)
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor    = colors.onAccent,
+                    checkedTrackColor    = colors.accent,
+                    uncheckedThumbColor  = colors.textMuted,
+                    uncheckedTrackColor  = colors.surface1,
+                    uncheckedBorderColor = colors.hairlineStrong,
+                ),
+            )
         }
     }
 }
@@ -637,11 +676,13 @@ private fun PlaybackSpeedDialPreview() {
     SelectTubeTheme {
         Surface(color = SelectTubeTheme.colors.surface1) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = 1.45f,
-                skipSilenceEnabled  = true,
-                onSpeedChange       = {},
-                onSkipSilenceChange = {},
-                onDismiss           = {},
+                playbackSpeed        = 1.45f,
+                skipSilenceEnabled   = true,
+                stableVolumeEnabled  = true,
+                onSpeedChange        = {},
+                onSkipSilenceChange  = {},
+                onStableVolumeChange = {},
+                onDismiss            = {},
             )
         }
     }
