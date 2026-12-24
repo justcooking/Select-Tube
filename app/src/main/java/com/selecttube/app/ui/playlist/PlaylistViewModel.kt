@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
 import com.selecttube.app.data.db.LocalPlaylistWithCount
+import com.selecttube.app.data.db.PlaylistDao
 import com.selecttube.app.data.db.PlaylistEntity
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
@@ -55,6 +56,7 @@ class PlaylistViewModel @Inject constructor(
     private val youTubeRepository: YouTubeRepository,
     private val channelRepository: ChannelRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val playlistDao: PlaylistDao,
 ) : ViewModel() {
 
     val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
@@ -183,6 +185,18 @@ class PlaylistViewModel @Inject constructor(
                         error = null,
                     )
                 }
+
+                // Keep saved playlist preview metadata (especially video count) fresh in Room.
+                val existing = playlistDao.getById(playlistIdParam)
+                if (existing != null) {
+                    val freshCount = maxOf(resolved.videoCount, videos.size.toLong())
+                    playlistDao.updateMetadata(
+                        id = existing.playlistId,
+                        name = resolved.name.ifBlank { existing.name },
+                        thumbnailUrl = resolved.thumbnailUrl ?: existing.thumbnailUrl,
+                        videoCount = freshCount,
+                    )
+                }
             } catch (e: Exception) {
                 Log.e("PlaylistViewModel", "Failed to load playlist: $playlistIdParam", e)
                 _uiState.update {
@@ -241,7 +255,7 @@ class PlaylistViewModel @Inject constructor(
                     name = playlist.name,
                     thumbnailUrl = playlist.thumbnailUrl,
                     uploaderName = playlist.uploaderName,
-                    videoCount = playlist.videoCount,
+                    videoCount = maxOf(playlist.videoCount, state.videos.size.toLong()),
                     activationTimestamp = activationTime,
                     addedAt = now,
                 )

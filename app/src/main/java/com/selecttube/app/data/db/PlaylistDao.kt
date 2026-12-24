@@ -21,6 +21,14 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(playlists: List<PlaylistEntity>)
 
+    @Query("UPDATE playlists SET name = :name, thumbnailUrl = :thumbnailUrl, videoCount = :videoCount WHERE playlistId = :id")
+    suspend fun updateMetadata(
+        id: String,
+        name: String,
+        thumbnailUrl: String?,
+        videoCount: Long,
+    )
+
     @Query("DELETE FROM playlists WHERE playlistId = :id")
     suspend fun deleteById(id: String)
 

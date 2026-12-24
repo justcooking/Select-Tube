@@ -10,9 +10,7 @@ import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -34,14 +31,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
-import com.selecttube.app.ui.theme.Inter
 import com.selecttube.app.ui.theme.SelectTubePreviews
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.tactileClickable
@@ -131,7 +123,7 @@ fun rememberIsInPictureInPictureMode(): State<Boolean> {
 }
 
 /**
- * Standardized Pop-up Player action button for the 4-button portrait action row.
+ * Standardized Pop-up Player action button for the icon-only portrait action row.
  */
 @Composable
 fun PopupPlayerActionButton(
@@ -150,12 +142,12 @@ fun PopupPlayerActionButton(
 }
 
 /**
- * Standardized 4-button action card for the portrait player action row
- * (Background, Pop-up, Queue, Speed).
+ * Standardized icon-only action button for the portrait player action row
+ * (Background, Pop-up, Queue, Speed, Share).
  *
  * Strict geometry:
- * - Fixed `58.dp` height, `14.dp` corner radius, `#1A1A1A` fill, `1.dp` `#14FFFFFF` stroke
- * - Centered `20.dp` icon above a strict single-line `12.sp` Medium label (`4.dp` gap, `6.dp` horizontal padding)
+ * - Fixed `50.dp` height, `14.dp` corner radius, `#1A1A1A` fill, `1.dp` `#14FFFFFF` stroke
+ * - Centered `22.dp` icon; `label` is preserved as `contentDescription` for accessibility
  */
 @Composable
 fun PlayerActionBarButton(
@@ -177,43 +169,24 @@ fun PlayerActionBarButton(
         active   -> colors.accent
         else     -> colors.textPrimary
     }
-    val labelColor = when {
-        !enabled -> Color.White.copy(alpha = 0.38f)
-        active   -> colors.accent
-        else     -> colors.textSecondary
-    }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier            = modifier
-            .height(58.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier         = modifier
+            .height(50.dp)
             .clip(cardShape)
             .background(surfaceFill)
             .border(width = 1.dp, color = borderStroke, shape = cardShape)
             .tactileClickable(enabled = enabled) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
-            }
-            .padding(horizontal = 6.dp),
+            },
     ) {
         Icon(
             imageVector        = icon,
             contentDescription = label,
             tint               = iconTint,
-            modifier           = Modifier.size(20.dp),
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text       = label,
-            fontFamily = FontFamily.Inter,
-            fontWeight = FontWeight.Medium,
-            fontSize   = 12.sp,
-            lineHeight = 14.sp,
-            color      = labelColor,
-            maxLines   = 1,
-            softWrap   = false,
-            overflow   = TextOverflow.Ellipsis,
+            modifier           = Modifier.size(22.dp),
         )
     }
 }

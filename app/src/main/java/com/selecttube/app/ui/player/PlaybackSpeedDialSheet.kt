@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
@@ -91,20 +92,22 @@ private const val MaxSpeed = 3.00f
 private const val SpeedStep = 0.05f
 
 /**
- * Hardware-inspired Liquid Glass playback speed dial & skip silence sheet.
+ * Hardware-inspired Liquid Glass playback speed dial, skip silence & stable volume sheet.
  *
  * - Precision horizontal ruler dial in Compose Canvas with 0.05× fine ticks, 0.25× major ticks,
  *   luminous center needle, spring-snapped detent release, and haptic feedback on every notch.
  * - Fluid Glide liquid-glass segmented preset bar with velocity-coupled lens physics.
- * - Optical glass sheet chrome with directional specular rim and skip-silence hardware toggle.
+ * - Optical glass sheet chrome with directional specular rim and audio modifier toggles.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaybackSpeedDialSheet(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -127,11 +130,13 @@ internal fun PlaybackSpeedDialSheet(
                 ),
         ) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = playbackSpeed,
-                skipSilenceEnabled  = skipSilenceEnabled,
-                onSpeedChange       = onSpeedChange,
-                onSkipSilenceChange = onSkipSilenceChange,
-                onDismiss           = onDismiss,
+                playbackSpeed        = playbackSpeed,
+                skipSilenceEnabled   = skipSilenceEnabled,
+                stableVolumeEnabled  = stableVolumeEnabled,
+                onSpeedChange        = onSpeedChange,
+                onSkipSilenceChange  = onSkipSilenceChange,
+                onStableVolumeChange = onStableVolumeChange,
+                onDismiss            = onDismiss,
             )
         }
     }
@@ -141,8 +146,10 @@ internal fun PlaybackSpeedDialSheet(
 internal fun PlaybackSpeedDialContent(
     playbackSpeed: Float,
     skipSilenceEnabled: Boolean,
+    stableVolumeEnabled: Boolean,
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit,
+    onStableVolumeChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -339,6 +346,69 @@ internal fun PlaybackSpeedDialContent(
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSkipSilenceChange(it)
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor    = colors.onAccent,
+                        checkedTrackColor    = colors.accent,
+                        uncheckedThumbColor  = colors.textMuted,
+                        uncheckedTrackColor  = colors.surface1,
+                        uncheckedBorderColor = colors.hairlineStrong,
+                    ),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // ── Stable Volume Toggle ────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlassShell(shape = toggleShape)
+                .then(
+                    if (stableVolumeEnabled) {
+                        Modifier.hairlineBorder(shape = toggleShape, color = colors.hairlineStrong)
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics {
+                    stateDescription = if (stableVolumeEnabled) "On" else "Off"
+                }
+                .tactileClickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onStableVolumeChange(!stableVolumeEnabled)
+                },
+        ) {
+            Row(
+                modifier          = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector        = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = null,
+                    tint               = if (stableVolumeEnabled) colors.accent else colors.textMuted,
+                    modifier           = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text  = "Stable volume",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text  = "Balance loud and quiet videos evenly",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+                Switch(
+                    checked         = stableVolumeEnabled,
+                    onCheckedChange = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStableVolumeChange(it)
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor    = colors.onAccent,
@@ -637,11 +707,13 @@ private fun PlaybackSpeedDialPreview() {
     SelectTubeTheme {
         Surface(color = SelectTubeTheme.colors.surface1) {
             PlaybackSpeedDialContent(
-                playbackSpeed       = 1.45f,
-                skipSilenceEnabled  = true,
-                onSpeedChange       = {},
-                onSkipSilenceChange = {},
-                onDismiss           = {},
+                playbackSpeed        = 1.45f,
+                skipSilenceEnabled   = true,
+                stableVolumeEnabled  = true,
+                onSpeedChange        = {},
+                onSkipSilenceChange  = {},
+                onStableVolumeChange = {},
+                onDismiss            = {},
             )
         }
     }
