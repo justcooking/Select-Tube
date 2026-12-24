@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.2
+- **Fresh, cleaner player bar + Share button!** We trimmed the text off the player buttons so they sit evenly in a sleek 5-icon row—and added a brand-new Share button to send videos to friends in one tap.
+- **Stable Volume is here!** No more riding your volume buttons between quiet and loud videos. Flip on **Stable volume** right inside the speed menu to keep every video at a comfortable, even level.
+- **One-tap Play/Pause in Background mode!** When you're already listening in the background, tapping the headphones button now pauses and resumes right away—no more jumping back into video mode first.
+- **Better lock-screen & notification controls!** Your Next button now shows up reliably whenever there's another video in your queue, plus you get handy **-10s** and **+10s** skip buttons right on the notification card.
+- **Always-fresh playlist counts!** Saved YouTube playlists now update their video count automatically when you open them or pull to refresh—no more stuck numbers from the day you added them!
+
 ## v1.4.1
 - Replaced raw technical error messages with clear, plain-language cards across the player, feeds, channels, playlists, search, settings, and updater.
 - Added dedicated status icons and tailored explanations for upcoming premieres, members-only, age-restricted, region-blocked, private/unavailable videos, and connection issues.

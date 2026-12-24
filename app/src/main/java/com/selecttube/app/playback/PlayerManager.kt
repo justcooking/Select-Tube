@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -21,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -28,6 +30,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -107,22 +111,13 @@ data class PlaybackState(
     val videoHeight: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val skipSilenceEnabled: Boolean = false,
+    val stableVolumeEnabled: Boolean = false,
     val isEnded: Boolean = false,
 ) {
     val error: String?
         get() = userError?.message
 }
 
-/**
- * Custom MediaSource.Factory that resolves YouTube video streams via an in-memory map.
- *
- * For any MediaItem whose mediaId exists in [streamMap], it builds:
- * - [MergingMediaSource] combining video and audio for [PlayableStream.Adaptive]
- * - [ProgressiveMediaSource] for [PlayableStream.Progressive]
- * Each child source is created from that same [MediaItem].
- * Any attached [MediaItem.subtitleConfigurations] are parsed and merged via [SubtitleExtractor].
- * Any other MediaItem is delegated to [DefaultMediaSourceFactory].
- */
 private class CustomMediaSourceFactory(
     private val defaultFactory: DefaultMediaSourceFactory,
     private val progressiveFactory: ProgressiveMediaSource.Factory,
@@ -210,6 +205,7 @@ private class CustomMediaSourceFactory(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Singleton
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -217,12 +213,11 @@ class PlayerManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
 
-    // In-memory map of videoId -> PlayableStream and ResolvedPlaybackInfo
     private val streamMap = ConcurrentHashMap<String, PlayableStream>()
     private val resolvedInfoMap = ConcurrentHashMap<String, ResolvedPlaybackInfo>()
-
-    // Request counter for logging the first three data requests of each video
     private val netRequestCount = AtomicInteger(0)
+
+    private val stableVolumeAudioProcessor = StableVolumeAudioProcessor()
 
     private val baseHttpDataSourceFactory = DefaultHttpDataSource.Factory()
         .setUserAgent(USER_AGENT)
@@ -264,6 +259,18 @@ class PlayerManager @Inject constructor(
     val player: ExoPlayer = ExoPlayer.Builder(
         context,
         object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(stableVolumeAudioProcessor))
+                    .build()
+            }
+
             override fun buildTextRenderers(
                 context: Context,
                 output: TextOutput,
@@ -321,8 +328,6 @@ class PlayerManager @Inject constructor(
     private var resolveWakeLock: PowerManager.WakeLock? = null
     private var resolveWifiLock: WifiManager.WifiLock? = null
 
-    // Persistent MediaController connection to PlaybackService so MediaSessionService
-    // registers the session and drives the system media notification.
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
 
@@ -358,7 +363,6 @@ class PlayerManager @Inject constructor(
                         currentPositionMs = player.currentPosition.coerceAtLeast(0L),
                     )
                 }
-                // Log when READY to verify metadata on the current MediaItem
                 if (playbackState == Player.STATE_READY) {
                     Log.d(
                         LOG_TAG,
@@ -443,7 +447,6 @@ class PlayerManager @Inject constructor(
                 if (newId == currentPlaybackInfo?.videoId) return
                 val nextInfo = resolvedInfoMap[newId] ?: return
 
-                // Save previous video to history
                 currentPlaybackInfo?.let { prev ->
                     if (prev.videoId.isNotBlank() && prev.videoId != nextInfo.videoId) {
                         val prevItem = PlayQueueItem(
@@ -459,7 +462,6 @@ class PlayerManager @Inject constructor(
                     }
                 }
 
-                // Advance queue index to the transitioned item
                 val nextIdx = preloadedQueueIndex?.takeIf {
                     it in _queue.value.indices && _queue.value[it].videoId == nextInfo.videoId
                 } ?: run {
@@ -482,7 +484,6 @@ class PlayerManager @Inject constructor(
                 lastUrlOrId = nextInfo.videoId
                 hasRetriedExpiration = false
 
-                // If end-of-video sleep timer was active and ExoPlayer auto-transitioned, pause immediately
                 if (_sleepTimer.value.isActive && _sleepTimer.value.isEndOfVideo &&
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
                 ) {
@@ -501,7 +502,6 @@ class PlayerManager @Inject constructor(
 
                 player.setPlaylistMetadata(mediaItem.mediaMetadata)
 
-                // Reset subtitles to off on new video
                 player.trackSelectionParameters = player.trackSelectionParameters
                     .buildUpon()
                     .setTrackTypeDisabled(
@@ -532,7 +532,6 @@ class PlayerManager @Inject constructor(
             }
         })
 
-        // Periodic ticker for current position & pre-resolving the next queued video
         scope.launch {
             while (isActive) {
                 val state = _playbackState.value
@@ -565,8 +564,10 @@ class PlayerManager @Inject constructor(
         return if (infoDur > 0L) infoDur else fallbackMs
     }
 
+    fun hasNextInQueue(): Boolean =
+        _currentQueueIndex.value in 0 until (_queue.value.size - 1)
+
     fun enqueue(item: PlayQueueItem, playNext: Boolean = false) {
-        // If nothing is currently loaded or playing, start playing immediately
         if (_playbackState.value.playbackInfo == null && !_playbackState.value.isResolving) {
             playVideo(
                 urlOrId = item.videoId,
@@ -621,7 +622,6 @@ class PlayerManager @Inject constructor(
     }
 
     fun playPrevious() {
-        // If played more than 3 seconds, restart current video
         if (player.currentPosition > 3_000L) {
             seekTo(0L)
             if (!player.isPlaying) {
@@ -655,7 +655,6 @@ class PlayerManager @Inject constructor(
         val prevItem = historyList.first()
         _history.value = historyList.drop(1)
 
-        // Prepend previous item into the queue at index 0 so it remains in the queue
         _queue.update { listOf(prevItem) + it }
         _currentQueueIndex.value = 0
 
@@ -772,7 +771,6 @@ class PlayerManager @Inject constructor(
         initialThumbnail: String? = null,
         startPositionMs: Long = 0L,
     ) {
-        // Standalone playVideo resets the queue to just this video at index 0
         val existingIdx = _currentQueueIndex.value
         val sameAsCurrent = lastUrlOrId == urlOrId &&
             existingIdx in _queue.value.indices &&
@@ -808,7 +806,6 @@ class PlayerManager @Inject constructor(
         forceReload: Boolean = false,
     ) {
         netRequestCount.set(0)
-        // If the same video is already loaded, prepared, and healthy, just ensure playing
         if (!forceReload &&
             lastUrlOrId == urlOrId &&
             currentPlaybackInfo != null &&
@@ -832,7 +829,6 @@ class PlayerManager @Inject constructor(
             return
         }
 
-        // Save previous video to history
         currentPlaybackInfo?.let { prev ->
             if (prev.videoId.isNotBlank() && prev.videoId != urlOrId) {
                 val prevItem = PlayQueueItem(
@@ -889,6 +885,7 @@ class PlayerManager @Inject constructor(
                 isBackgroundOnly = preserveBackgroundOnly,
                 playbackSpeed = prev.playbackSpeed,
                 skipSilenceEnabled = prev.skipSilenceEnabled,
+                stableVolumeEnabled = prev.stableVolumeEnabled,
             )
         }
 
@@ -900,7 +897,6 @@ class PlayerManager @Inject constructor(
             )
             .build()
 
-        // Mark the transition before stopping the old item so the service remains alive.
         if (fromQueueIndex == null) {
             player.pause()
         }
@@ -927,24 +923,20 @@ class PlayerManager @Inject constructor(
                     .build()
                 player.setPlaylistMetadata(metadata)
 
-                // 1. Put the PlayableStream in the map
                 streamMap[info.videoId] = info.stream
 
-                // 2. Build the MediaItem with videoId as mediaId, watch URL as URI, and metadata
                 val mediaItem = MediaItem.Builder()
                     .setMediaId(info.videoId)
                     .setUri(Uri.parse(info.originalUrl))
                     .setMediaMetadata(metadata)
                     .build()
 
-                // Reset subtitles to off on new video
                 player.trackSelectionParameters = player.trackSelectionParameters
                     .buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                     .build()
 
-                // 3. Set MediaItem, prepare, and play (standard Media3 pattern)
                 if (startPositionMs > 0L) {
                     player.setMediaItem(mediaItem, startPositionMs)
                 } else {
@@ -973,14 +965,12 @@ class PlayerManager @Inject constructor(
                     )
                 }
 
-                // Sync resolved metadata (title, channel, thumbnail, duration) into the active queue item
                 syncQueueItemMetadata(_currentQueueIndex.value, info)
 
                 if (info.durationSeconds in 1L..25L) {
                     maybePreloadNextInQueue()
                 }
             } catch (e: CancellationException) {
-                // Do not surface coroutine cancellation as an error
                 throw e
             } catch (e: Exception) {
                 Log.e(LOG_TAG, "Failed to resolve video stream for $urlOrId", e)
@@ -1032,7 +1022,6 @@ class PlayerManager @Inject constructor(
             player.play()
             startPlaybackService()
         } else {
-            // Player entered STATE_IDLE (e.g. after EOF IO error or stop) — rebuild & prepare from 0L
             val target = lastUrlOrId ?: info.videoId
             playVideoInternal(
                 urlOrId = target,
@@ -1073,7 +1062,7 @@ class PlayerManager @Inject constructor(
         resolvedInfoMap.clear()
         _queue.value = emptyList()
         _currentQueueIndex.value = -1
-        _playbackState.update { PlaybackState() }
+        _playbackState.update { prev -> PlaybackState(stableVolumeEnabled = prev.stableVolumeEnabled) }
         setVideoTrackDisabled(isAppInBackground)
     }
 
@@ -1123,7 +1112,6 @@ class PlayerManager @Inject constructor(
             acquireResolutionLocks()
             try {
                 val nextInfo = streamResolver.resolveStream(nextItem.videoId)
-                // Verify queue didn't change while resolving
                 if (_currentQueueIndex.value + 1 != nextIndex ||
                     _queue.value.getOrNull(nextIndex)?.videoId != nextItem.videoId
                 ) {
@@ -1174,9 +1162,7 @@ class PlayerManager @Inject constructor(
             resolveWakeLock?.let { wl ->
                 if (!wl.isHeld) wl.acquire(60_000L)
             }
-        } catch (_: Throwable) {
-            // Non-fatal
-        }
+        } catch (_: Throwable) {}
 
         try {
             if (resolveWifiLock == null) {
@@ -1192,22 +1178,16 @@ class PlayerManager @Inject constructor(
             resolveWifiLock?.let { wfl ->
                 if (!wfl.isHeld) wfl.acquire()
             }
-        } catch (_: Throwable) {
-            // Non-fatal
-        }
+        } catch (_: Throwable) {}
     }
 
     private fun releaseResolutionLocks() {
         try {
             resolveWakeLock?.let { if (it.isHeld) it.release() }
-        } catch (_: Throwable) {
-            // Non-fatal
-        }
+        } catch (_: Throwable) {}
         try {
             resolveWifiLock?.let { if (it.isHeld) it.release() }
-        } catch (_: Throwable) {
-            // Non-fatal
-        }
+        } catch (_: Throwable) {}
     }
 
     fun setPlaybackSpeed(speed: Float) {
@@ -1221,10 +1201,31 @@ class PlayerManager @Inject constructor(
         _playbackState.update { it.copy(skipSilenceEnabled = enabled) }
     }
 
+    fun setStableVolumeEnabled(enabled: Boolean) {
+        stableVolumeAudioProcessor.isEnabled = enabled
+        _playbackState.update { it.copy(stableVolumeEnabled = enabled) }
+    }
+
     fun setBackgroundOnly(enabled: Boolean) {
         if (_playbackState.value.isBackgroundOnly == enabled) return
         _playbackState.update { it.copy(isBackgroundOnly = enabled) }
         setVideoTrackDisabled(shouldDisableVideoTrack(isAppInBackground, enabled))
+    }
+
+    fun toggleBackgroundOrPlayPause() {
+        if (!_playbackState.value.isBackgroundOnly) {
+            setBackgroundOnly(true)
+            if (!player.isPlaying) {
+                if (_playbackState.value.isEnded) {
+                    replay()
+                } else {
+                    player.play()
+                    startPlaybackService()
+                }
+            }
+        } else {
+            togglePlayPause()
+        }
     }
 
     fun setAppInBackground(inBackground: Boolean) {
@@ -1477,8 +1478,6 @@ class PlayerManager @Inject constructor(
             error.message?.contains("403") == true ||
             cause?.message?.contains("403") == true
 
-        // If an IO/HTTP error happens right at the end of a video (e.g. tail chunk EOF),
-        // advance cleanly to the next queued video or show the ended Replay state instead of "Source error".
         val dur = player.duration
         val pos = player.currentPosition
         val isAtVideoEnd = dur > 0L && pos >= (dur - 5_000L).coerceAtLeast(0L)
@@ -1551,7 +1550,6 @@ class PlayerManager @Inject constructor(
                         .build()
                     player.setPlaylistMetadata(metadata)
 
-                    // Update map entry
                     streamMap[freshInfo.videoId] = freshInfo.stream
 
                     val freshMediaItem = MediaItem.Builder()
@@ -1640,9 +1638,6 @@ class PlayerManager @Inject constructor(
         ensureMediaControllerConnected()
         try {
             val intent = Intent(context, PlaybackService::class.java)
-            // startForegroundService is required so the service can call startForeground()
-            // within Android's 10-second window. Using plain startService() leaves the
-            // service in the background, so the media notification is never posted.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -1650,8 +1645,6 @@ class PlayerManager @Inject constructor(
             }
         } catch (e: IllegalStateException) {
             // Android 12+ restricts FGS start from the background.
-            // This call is always triggered by a foreground user tap, so this should not
-            // happen, but catch defensively.
         } catch (e: Exception) {
             // Catch other unexpected platform security/runtime exceptions.
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.selecttube.app.config.ChannelConfig
 import com.selecttube.app.data.db.LocalPlaylistWithCount
+import com.selecttube.app.data.db.PlaylistDao
 import com.selecttube.app.data.db.PlaylistEntity
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
@@ -55,6 +56,7 @@ class PlaylistViewModel @Inject constructor(
     private val youTubeRepository: YouTubeRepository,
     private val channelRepository: ChannelRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val playlistDao: PlaylistDao,
 ) : ViewModel() {
 
     val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
@@ -174,11 +176,22 @@ class PlaylistViewModel @Inject constructor(
 
             try {
                 val (resolved, videos) = youTubeRepository.fetchPlaylistVideos(playlistIdParam)
+                val actualCount = maxOf(resolved.videoCount, videos.size.toLong())
+                try {
+                    playlistDao.updateMetadata(
+                        playlistId = resolved.playlistId.ifBlank { playlistIdParam },
+                        name = resolved.name,
+                        thumbnailUrl = resolved.thumbnailUrl,
+                        videoCount = actualCount,
+                    )
+                } catch (e: Exception) {
+                    Log.w("PlaylistViewModel", "Failed to sync playlist metadata: ${e.message}")
+                }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        playlist = resolved,
+                        playlist = resolved.copy(videoCount = actualCount),
                         videos = videos,
                         error = null,
                     )

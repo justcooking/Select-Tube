@@ -1,9 +1,10 @@
-﻿package com.selecttube.app.ui.player
+package com.selecttube.app.ui.player
 
 import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -21,8 +22,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -51,7 +50,6 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,14 +59,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Fullscreen
@@ -83,14 +78,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.TimerOff
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
@@ -112,13 +105,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -137,11 +127,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -183,10 +168,8 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.selecttube.app.R
 import com.selecttube.app.data.db.LocalPlaylistWithCount
-import com.selecttube.app.data.youtube.ChapterInfo
 import com.selecttube.app.data.youtube.DescriptionType
 import com.selecttube.app.data.youtube.ResolvedPlaybackInfo
-import com.selecttube.app.playback.PlaybackState
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.playback.SleepTimerInfo
 import com.selecttube.app.ui.theme.SelectTubeTheme
@@ -199,10 +182,6 @@ import kotlin.math.absoluteValue
 private fun lerpDp(start: Dp, stop: Dp, fraction: Float): Dp =
     (start.value + (stop.value - start.value) * fraction).dp
 
-/**
- * Unified sliding Player sheet that seamlessly bridges Full Player and Mini Player.
- * Uses a single persistent PlayerView so video playback never stops, hitches, or restarts.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
@@ -218,7 +197,6 @@ fun PlayerScreen(
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val currentQueueIndex by viewModel.currentQueueIndex.collectAsStateWithLifecycle()
     val hasNextInQueue = currentQueueIndex >= 0 && currentQueueIndex < queue.lastIndex
-    val history by viewModel.history.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle(emptyList())
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
@@ -230,11 +208,10 @@ fun PlayerScreen(
     val activity = remember(context) { context.findActivity() }
     val coroutineScope = rememberCoroutineScope()
 
-    // Request POST_NOTIFICATIONS on Android 13+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val permissionLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
-        ) { /* playback continues regardless */ }
+        ) { }
 
         LaunchedEffect(Unit) {
             val permission = Manifest.permission.POST_NOTIFICATIONS
@@ -244,13 +221,11 @@ fun PlayerScreen(
         }
     }
 
-    // Fullscreen state: synced with both manual toggle and device landscape orientation
     var isFullscreen by rememberSaveable { mutableStateOf(false) }
     var enteredViaAutoRotate by remember { mutableStateOf(false) }
     var hasSeenLandscapeOrientation by remember { mutableStateOf(false) }
     var isManuallyLockedToPortrait by remember { mutableStateOf(false) }
 
-    // Detect if current video has vertical aspect ratio (e.g. Shorts or portrait videos)
     val isVerticalVideo = remember(state.videoWidth, state.videoHeight, state.playbackInfo?.videoWidth, state.playbackInfo?.videoHeight) {
         when {
             state.videoWidth > 0 && state.videoHeight > 0 -> state.videoHeight > state.videoWidth
@@ -263,9 +238,7 @@ fun PlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val inFullscreenMode = isFullscreen || isLandscape
-
     val currentInFullscreenMode by rememberUpdatedState(inFullscreenMode)
-    val currentIsFullscreen by rememberUpdatedState(isFullscreen)
 
     LaunchedEffect(inFullscreenMode) {
         activity?.let { act ->
@@ -286,8 +259,6 @@ fun PlayerScreen(
         }
     }
 
-    // Hardware orientation listener: auto-rotates to fullscreen when tilted to landscape,
-    // and returns to portrait when tilted vertical (just like YouTube).
     DisposableEffect(activity, isExpanded) {
         val act = activity ?: return@DisposableEffect onDispose {}
         if (!isExpanded) {
@@ -354,12 +325,10 @@ fun PlayerScreen(
         }
     }
 
-    // Quality, Audio & Subtitle menu states
     var isQualityMenuOpen by rememberSaveable { mutableStateOf(false) }
     var isAudioMenuOpen by rememberSaveable { mutableStateOf(false) }
     var isSubtitleMenuOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Subtitle cues state â€” updated via Player.Listener, cleared when subtitle changes/disabled
     var currentCues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
 
     LaunchedEffect(state.selectedSubtitle) {
@@ -379,10 +348,7 @@ fun PlayerScreen(
         }
     }
 
-    // Description expanded state (collapsed by default; reset on new video)
     var isDescriptionExpanded by rememberSaveable(state.playbackInfo?.videoId) { mutableStateOf(false) }
-
-    // Controls visibility and auto-hide
     var controlsVisible by remember { mutableStateOf(false) }
     var lastUserInteractionTime by remember { mutableLongStateOf(0L) }
     var scrubPositionMs by remember { mutableStateOf<Long?>(null) }
@@ -391,7 +357,6 @@ fun PlayerScreen(
         scrubPositionMs = null
     }
 
-    // Back button priority
     BackHandler(enabled = isQualityMenuOpen) {
         isQualityMenuOpen = false
         lastUserInteractionTime = System.currentTimeMillis()
@@ -415,7 +380,6 @@ fun PlayerScreen(
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
-    // Double-tap visual feedback state
     var seekFeedbackText by remember { mutableStateOf<String?>(null) }
     var seekFeedbackIsForward by remember { mutableStateOf(false) }
     var seekFeedbackVersion by remember { mutableIntStateOf(0) }
@@ -483,7 +447,6 @@ fun PlayerScreen(
             viewModel.collapsePlayer()
         }
 
-        // Backdrop Dim Scrim behind the expanding player sheet (passes touches through when docked)
         if (!inFullscreenMode && !isInPipMode && metrics.backdropScrimAlpha > 0.005f) {
             Box(
                 modifier = Modifier
@@ -505,7 +468,6 @@ fun PlayerScreen(
             )
         }
 
-        // Drag gesture modifier attached to the video/drag area
         val dragGestureModifier = Modifier.pointerInput(inFullscreenMode, isInPipMode, state.error, state.isBackgroundOnly, isQualityMenuOpen, isAudioMenuOpen, isSubtitleMenuOpen) {
             var lastTapTime = 0L
             var lastTapX = 0f
@@ -549,7 +511,6 @@ fun PlayerScreen(
                                 viewModel.expandPlayer()
                             }
                         } else if (!change.isConsumed && !isQualityMenuOpen && !isAudioMenuOpen && !isSubtitleMenuOpen) {
-                            // Tap on video area: only if not consumed by a button and menu not open
                             val currentP = sheetController.expandFraction
                             if (currentP > 0.85f) {
                                 if (state.error == null && !state.isBackgroundOnly && !state.isEnded) {
@@ -586,7 +547,6 @@ fun PlayerScreen(
                                     }
                                 }
                             } else if (currentP < 0.2f) {
-                                // Tap on mini player expands to full player
                                 viewModel.expandPlayer()
                             }
                         }
@@ -618,9 +578,7 @@ fun PlayerScreen(
 
         val sheetHeight = if (inFullscreenMode || isInPipMode) screenHeight else metrics.sheetHeight
         val capsuleShape = RoundedCornerShape(metrics.containerCornerRadius)
-        val isFloatingCapsule = !inFullscreenMode && !isInPipMode && metrics.glassChromeAlpha > 0f
 
-        // Entire Sliding Sheet Container
         Box(
             modifier = if (isInPipMode) {
                 Modifier
@@ -641,7 +599,6 @@ fun PlayerScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
 
-                // 1. Top status bar block (fades in when nearing full expansion in portrait)
                 if (!inFullscreenMode && !isInPipMode && progress > 0.6f) {
                     val statusAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
                     Box(
@@ -654,7 +611,6 @@ fun PlayerScreen(
                     )
                 }
 
-                // 2. Mini Player Bottom 2dp Progress Hairline (visible when collapsed / collapsing)
                 if (!inFullscreenMode && !isInPipMode && metrics.miniProgressAlpha > 0.01f) {
                     val progressFraction = if (state.durationMs > 0L) {
                         (state.currentPositionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -669,7 +625,6 @@ fun PlayerScreen(
                     )
                 }
 
-                // 3. Mini Player Controls Row (right of the 96dp preview inside 66dp capsule)
                 if (!inFullscreenMode && !isInPipMode && metrics.isMiniControlsVisible) {
                     Row(
                         modifier = Modifier
@@ -817,7 +772,6 @@ fun PlayerScreen(
                     }
                 }
 
-                // 4. Content Below Full Player (Title, Caret, Channel Row, Action Row, Queue)
                 if (!inFullscreenMode && !isInPipMode && metrics.isDetailsVisible) {
                     val topPaddingBelowVideo = statusBarHeight + (screenWidth * (9f / 16f))
 
@@ -832,7 +786,6 @@ fun PlayerScreen(
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        // Title Row (tapping expands/collapses description)
                         val description = state.playbackInfo?.description
                         val chapters = state.playbackInfo?.chapters ?: emptyList()
                         val hasDescription = !description.isNullOrBlank() || chapters.isNotEmpty()
@@ -879,7 +832,6 @@ fun PlayerScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Channel Row: Avatar, Name, Subscribers (left) | Views, Likes (right)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -964,7 +916,6 @@ fun PlayerScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            // Views + Likes
                             Column(horizontalAlignment = Alignment.End) {
                                 val viewCount = state.playbackInfo?.viewCount ?: -1L
                                 val viewText = when {
@@ -1009,14 +960,24 @@ fun PlayerScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // Action buttons row: Background, Pop-up (PiP), Queue, Speed
+                        // Icon-only 5-button action row: Background (play/pause when active), Pop-up (PiP), Queue, Speed, Share
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val bgIcon = when {
+                                state.isBackgroundOnly && state.isPlaying -> Icons.Default.Pause
+                                state.isBackgroundOnly -> Icons.Default.PlayArrow
+                                else -> Icons.Default.Headphones
+                            }
+                            val bgLabel = when {
+                                state.isBackgroundOnly && state.isPlaying -> "Pause background audio"
+                                state.isBackgroundOnly -> "Resume background audio"
+                                else -> "Background"
+                            }
                             PlayerActionBarButton(
-                                icon = Icons.Default.Headphones,
-                                label = "Background",
+                                icon = bgIcon,
+                                label = bgLabel,
                                 active = state.isBackgroundOnly,
                                 onClick = {
                                     if (isFullscreen) {
@@ -1025,7 +986,7 @@ fun PlayerScreen(
                                         hasSeenLandscapeOrientation = false
                                         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                     }
-                                    viewModel.setBackgroundOnly(true)
+                                    viewModel.toggleBackgroundOrPlayPause()
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1060,12 +1021,20 @@ fun PlayerScreen(
                                 modifier = Modifier.weight(1f),
                             )
 
-                            val speedActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
+                            val speedActive = state.playbackSpeed != 1.0f ||
+                                state.skipSilenceEnabled ||
+                                state.stableVolumeEnabled
                             PlayerActionBarButton(
-                                icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
+                                icon = if (state.skipSilenceEnabled || state.stableVolumeEnabled) {
+                                    Icons.Default.GraphicEq
+                                } else {
+                                    Icons.Default.Speed
+                                },
                                 label = buildString {
+                                    append("Speed ")
                                     append(formatSpeedLabel(state.playbackSpeed))
-                                    if (state.skipSilenceEnabled) append(" • Skip")
+                                    if (state.skipSilenceEnabled) append(", skip silence")
+                                    if (state.stableVolumeEnabled) append(", stable volume")
                                 },
                                 active = speedActive,
                                 onClick = {
@@ -1073,9 +1042,30 @@ fun PlayerScreen(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
+
+                            val shareInfo = state.playbackInfo
+                            PlayerActionBarButton(
+                                icon = Icons.Default.Share,
+                                label = "Share",
+                                enabled = shareInfo != null && shareInfo.videoId.isNotBlank(),
+                                onClick = {
+                                    val info = shareInfo ?: return@PlayerActionBarButton
+                                    val shareUrl = if (info.videoId.startsWith("http")) {
+                                        info.videoId
+                                    } else {
+                                        "https://youtu.be/${info.videoId}"
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_SUBJECT, info.title)
+                                        putExtra(Intent.EXTRA_TEXT, shareUrl)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share video"))
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
 
-                        // Description View (expandable/collapsible, only when non-empty)
                         if (hasDescription) {
                             AnimatedVisibility(
                                 visible = isDescriptionExpanded,
@@ -1093,7 +1083,6 @@ fun PlayerScreen(
                                         modifier = Modifier.padding(bottom = 14.dp),
                                     )
 
-                                    // 1. Timestamps / Chapters Section (shown at the top of description when available)
                                     if (chapters.isNotEmpty()) {
                                         Text(
                                             text = "Timestamps (${chapters.size})",
@@ -1156,7 +1145,6 @@ fun PlayerScreen(
                                         }
                                     }
 
-                                    // 2. Full Description Body
                                     if (!description.isNullOrBlank()) {
                                         val uriHandler = LocalUriHandler.current
                                         val descType = state.playbackInfo?.descriptionType ?: DescriptionType.PLAIN_TEXT
@@ -1183,7 +1171,6 @@ fun PlayerScreen(
                             }
                         }
 
-                        // Queue section (includes currently playing, played, and upcoming videos)
                         if (queue.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(18.dp))
                             PlayerQueueSection(
@@ -1218,8 +1205,6 @@ fun PlayerScreen(
                     }
                 }
 
-                // 5. THE SINGLE PERSISTENT VIDEO CONTAINER
-                // Smoothly interpolates width, height, X offset, Y offset and corner radius
                 val videoTop = lerpDp(metrics.videoTopPadding, statusBarHeight, progress)
                 val videoShape = RoundedCornerShape(metrics.videoCornerRadius)
 
@@ -1256,7 +1241,6 @@ fun PlayerScreen(
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Persistent Video PlayerView / Thumbnail (never unmounts)
                     if (state.isBackgroundOnly && !isInPipMode) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1312,7 +1296,7 @@ fun PlayerScreen(
                                     Spacer(modifier = Modifier.height(10.dp))
 
                                     Text(
-                                        text = "Playing in background",
+                                        text = if (state.isPlaying) "Playing in background" else "Paused in background",
                                         color = Color.White,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
@@ -1327,8 +1311,6 @@ fun PlayerScreen(
                                     this.player = viewModel.player
                                     useController = false
                                     resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                    // Subtitles are rendered directly in Compose below so they
-                                    // are 100% positioned bottom-center and unaffected by WebVTT line tags.
                                     subtitleView?.visibility = android.view.View.GONE
                                     subtitleView?.alpha = 0f
                                 }
@@ -1345,7 +1327,6 @@ fun PlayerScreen(
                         )
                     }
 
-                    // In-Player Subtitle overlay (positioned bottom-center with spacing from bottom)
                     val showSubtitleOverlay = !isInPipMode && state.selectedSubtitle != null && !state.isBackgroundOnly && progress > 0.5f && currentCues.isNotEmpty()
                     if (showSubtitleOverlay) {
                         val subtitleText = remember(currentCues) {
@@ -1391,7 +1372,6 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Buffering Spinner (Expanded only)
                     if (!isInPipMode && progress > 0.8f && (state.isResolving || state.isBuffering)) {
                         Box(
                             modifier = Modifier
@@ -1419,7 +1399,6 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Seek feedback badge: Left -10s
                     if (!isInPipMode && progress > 0.8f) {
                         AnimatedVisibility(
                             visible = seekFeedbackText != null && !seekFeedbackIsForward,
@@ -1455,7 +1434,6 @@ fun PlayerScreen(
                             }
                         }
 
-                        // Seek feedback badge: Right +10s
                         AnimatedVisibility(
                             visible = seekFeedbackText != null && seekFeedbackIsForward,
                             enter = fadeIn() + scaleIn(initialScale = 0.8f),
@@ -1491,7 +1469,6 @@ fun PlayerScreen(
                         }
                     }
 
-                    // On-Video Controls Overlay (NewPipe Styled, Expanded only)
                     if (!isInPipMode && !state.isEnded && metrics.overlayControlsAlpha > 0f && !state.isBackgroundOnly) {
                         AnimatedVisibility(
                             visible = (controlsVisible || isQualityMenuOpen || isAudioMenuOpen || isSubtitleMenuOpen) && state.error == null && metrics.isOverlayControlsInteractive,
@@ -1506,7 +1483,6 @@ fun PlayerScreen(
                                     .fillMaxSize()
                                     .background(Color.Black.copy(alpha = 0.4f)),
                             ) {
-                                // Top row: Subtitle button (top left), Audio dropdown, Quality dropdown, Fullscreen
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1550,7 +1526,6 @@ fun PlayerScreen(
                                     }
 
                                     PlayerTopOverlayControlGroup {
-                                        // Subtitles dropdown button (CC)
                                         val availableSubtitles = state.playbackInfo?.availableSubtitles.orEmpty()
                                         if (availableSubtitles.isNotEmpty()) {
                                             Box {
@@ -1610,14 +1585,19 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        // Speed & Skip Silence button
-                                        val isSpeedOrSkipActive = state.playbackSpeed != 1.0f || state.skipSilenceEnabled
+                                        val isSpeedOrAudioModActive = state.playbackSpeed != 1.0f ||
+                                            state.skipSilenceEnabled ||
+                                            state.stableVolumeEnabled
                                         PlayerTopOverlayIconPill(
-                                            icon = if (state.skipSilenceEnabled) Icons.Default.GraphicEq else Icons.Default.Speed,
-                                            contentDescription = "Playback speed & skip silence",
+                                            icon = if (state.skipSilenceEnabled || state.stableVolumeEnabled) {
+                                                Icons.Default.GraphicEq
+                                            } else {
+                                                Icons.Default.Speed
+                                            },
+                                            contentDescription = "Playback speed, skip silence & stable volume",
                                             label = formatSpeedLabel(state.playbackSpeed),
-                                            tint = if (isSpeedOrSkipActive) colors.onAccent else Color(0xFFF2F0EB),
-                                            containerColor = if (isSpeedOrSkipActive) colors.accent else Color(0x8C000000),
+                                            tint = if (isSpeedOrAudioModActive) colors.onAccent else Color(0xFFF2F0EB),
+                                            containerColor = if (isSpeedOrAudioModActive) colors.accent else Color(0x8C000000),
                                             onClick = {
                                                 showSpeedSheet = true
                                                 controlsVisible = true
@@ -1625,7 +1605,6 @@ fun PlayerScreen(
                                             },
                                         )
 
-                                        // Audio track selection with dropdown
                                         val availableTracks = state.playbackInfo?.availableAudioTracks.orEmpty()
                                         if (availableTracks.isNotEmpty()) {
                                             Box {
@@ -1667,7 +1646,6 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        // Quality button with dropdown
                                         Box {
                                             PlayerTopOverlayPill(
                                                 onClick = {
@@ -1716,7 +1694,6 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        // Queue badge pill
                                         PlayerTopOverlayPill(
                                             onClick = {
                                                 showQueueSheet = true
@@ -1744,7 +1721,6 @@ fun PlayerScreen(
                                             }
                                         }
 
-                                        // Fullscreen toggle pill
                                         PlayerTopOverlayIconPill(
                                             icon = if (inFullscreenMode) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                                             contentDescription = if (inFullscreenMode) "Exit fullscreen" else "Fullscreen",
@@ -1772,14 +1748,12 @@ fun PlayerScreen(
                                     }
                                 }
 
-                                // Center: Previous / Play-Pause / Next controls
                                 if (!state.isBuffering && !state.isResolving) {
                                     Row(
                                         modifier = Modifier.align(Alignment.Center),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(28.dp),
                                     ) {
-                                        // Previous video button
                                         IconButton(
                                             onClick = {
                                                 viewModel.playPrevious()
@@ -1798,7 +1772,6 @@ fun PlayerScreen(
                                             )
                                         }
 
-                                        // Play / Pause button
                                         Box(
                                             modifier = Modifier
                                                 .size(64.dp)
@@ -1822,7 +1795,6 @@ fun PlayerScreen(
                                             )
                                         }
 
-                                        // Next video button
                                         IconButton(
                                             onClick = {
                                                 viewModel.playNext()
@@ -1844,7 +1816,6 @@ fun PlayerScreen(
                                     }
                                 }
 
-                                // Bottom row: Machined Hardware Timeline Scrubber + Chapters
                                 val overlayChapters = state.playbackInfo?.chapters.orEmpty()
 
                                 Box(
@@ -1885,7 +1856,6 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Ended Replay Overlay
                     if (!isInPipMode && state.isEnded && state.error == null && !state.isResolving) {
                         PlayerEndedOverlay(
                             thumbnailUrl = state.playbackInfo?.thumbnailUrl,
@@ -1898,7 +1868,6 @@ fun PlayerScreen(
                         )
                     }
 
-                    // Error overlay
                     val activeError = state.userError
                     if (!isInPipMode && activeError != null && progress > 0.5f) {
                         val errorIcon = when (activeError.kind) {
@@ -1962,7 +1931,6 @@ fun PlayerScreen(
                     }
                 }
 
-                // Inset spacer so the surface background extends cleanly behind navigation bars when docked in portrait
                 if (!inFullscreenMode) {
                     Spacer(
                         modifier = Modifier
@@ -1974,10 +1942,9 @@ fun PlayerScreen(
         }
     }
 
-    // â”€â”€ Bedtime restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.isBedtimeRestricted) {
         AlertDialog(
-            onDismissRequest = { /* Modal: require action */ },
+            onDismissRequest = {},
             icon = {
                 Icon(
                     Icons.Default.Bedtime,
@@ -1989,7 +1956,7 @@ fun PlayerScreen(
             title = { Text("Bedtime Schedule Active") },
             text = {
                 Text(
-                    "It's bedtime! ðŸŒ™ Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
+                    "It's bedtime! Playback is locked until morning to ensure healthy rest.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2009,10 +1976,9 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Daily Screen Time restriction dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.isScreenTimeRestricted) {
         AlertDialog(
-            onDismissRequest = { /* Modal: require action */ },
+            onDismissRequest = {},
             icon = {
                 Icon(
                     Icons.Default.HourglassTop,
@@ -2024,7 +1990,7 @@ fun PlayerScreen(
             title = { Text("Daily Limit Reached") },
             text = {
                 Text(
-                    "You've reached your daily screen time limit! â³ Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
+                    "You've reached your daily screen time limit! Take a break and explore other activities.\n\nA parent can unlock playback if needed.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -2044,7 +2010,6 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Parental Unlock Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (parentalRestriction.showUnlockDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissParentalUnlockDialog() },
@@ -2087,7 +2052,6 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Queue Management Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showQueueSheet) {
         PlayerQueueBottomSheet(
             queue = queue,
@@ -2119,7 +2083,6 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Sleep Timer Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSleepTimerDialog) {
         SleepTimerDialog(
             sleepTimer = sleepTimer,
@@ -2141,7 +2104,6 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Save Queue as Playlist Dialog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSavePlaylistDialog) {
         SaveQueueToPlaylistDialog(
             currentVideo = state.playbackInfo,
@@ -2172,11 +2134,11 @@ fun PlayerScreen(
         )
     }
 
-    // â”€â”€ Playback Speed & Skip Silence Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showSpeedSheet) {
         PlaybackSpeedDialSheet(
             playbackSpeed = state.playbackSpeed,
             skipSilenceEnabled = state.skipSilenceEnabled,
+            stableVolumeEnabled = state.stableVolumeEnabled,
             onSpeedChange = { speed ->
                 viewModel.setPlaybackSpeed(speed)
                 lastUserInteractionTime = System.currentTimeMillis()
@@ -2185,13 +2147,16 @@ fun PlayerScreen(
                 viewModel.setSkipSilenceEnabled(enabled)
                 lastUserInteractionTime = System.currentTimeMillis()
             },
+            onStableVolumeChange = { enabled ->
+                viewModel.setStableVolumeEnabled(enabled)
+                lastUserInteractionTime = System.currentTimeMillis()
+            },
             onDismiss = {
                 showSpeedSheet = false
             },
         )
     }
 
-    // â”€â”€ Video Chapters Section Sheet (YouTube-style section cards) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (showChaptersSheet) {
         val chaptersList = state.playbackInfo?.chapters.orEmpty()
         PlayerChaptersSheet(
@@ -2621,22 +2586,17 @@ private fun plainTextToHtml(text: String): String {
 }
 
 private fun markdownToHtml(text: String): String {
-    // 1. Markdown links [text](url)
     val mdLinkRegex = Regex("""\[([^\]]+)\]\((https?://[^\s)]+)\)""")
     var result = mdLinkRegex.replace(text) { match ->
         val linkText = match.groupValues[1]
         val url = match.groupValues[2]
         "<a href=\"$url\">$linkText</a>"
     }
-    // 2. Bold **text** or __text__
     result = result.replace(Regex("""\*\*(.+?)\*\*"""), "<b>$1</b>")
     result = result.replace(Regex("""__(.+?)__"""), "<b>$1</b>")
-    // 3. Italic *text* or _text_
     result = result.replace(Regex("""(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)"""), "<i>$1</i>")
     result = result.replace(Regex("""(?<!_)_(?!_)(.+?)(?<!_)_(?!_)"""), "<i>$1</i>")
-    // 4. Headers: # Header
     result = result.replace(Regex("""(?m)^#{1,6}\s*(.*)$"""), "<b>$1</b><br>")
-    // 5. Bare URLs not already in href
     val bareUrlRegex = Regex("""(?<!href=")(https?://[^\s<")]+)""")
     result = bareUrlRegex.replace(result) { match ->
         val url = match.value
@@ -2706,7 +2666,6 @@ private fun parseTimeParamToMs(timeParam: String): Long? {
 }
 
 private fun parseTimestampToMs(url: String): Long? {
-    // 1. Inbuilt selecttube://seek link
     val stMatch = Regex("""selecttube://seek\?(?:ms=(\d+)|seconds=(\d+))""").find(url)
     if (stMatch != null) {
         val msStr = stMatch.groupValues[1]
@@ -2715,7 +2674,6 @@ private fun parseTimestampToMs(url: String): Long? {
         if (secStr.isNotEmpty()) return (secStr.toLongOrNull() ?: 0L) * 1000L
     }
 
-    // 2. YouTube timestamp URL parameters (?t=..., &t=..., #t=..., ?time_continue=..., &time_continue=...)
     val ytTimeMatch = Regex("""(?:[?&#]t=|time_continue=)([0-9hmsHMS]+)""").find(url)
     if (ytTimeMatch != null) {
         val timeParam = ytTimeMatch.groupValues[1]
@@ -2757,9 +2715,7 @@ private fun formatDescriptionToAnnotatedString(
                     } else {
                         try {
                             uriHandler.openUri(link.url)
-                        } catch (_: Exception) {
-                            // Ignore unhandled links
-                        }
+                        } catch (_: Exception) {}
                     }
                 }
             },
