@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistEntity
 import com.selecttube.app.data.db.LocalPlaylistVideoEntity
 import com.selecttube.app.data.repository.LocalPlaylistRepository
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +27,7 @@ data class LocalPlaylistUiState(
 class LocalPlaylistViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: LocalPlaylistRepository,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
 
     private val rawPlaylistId: String = checkNotNull(savedStateHandle["playlistId"])
@@ -39,6 +41,8 @@ class LocalPlaylistViewModel @Inject constructor(
     val videos: StateFlow<List<LocalPlaylistVideoEntity>> = repository
         .observeVideosForPlaylist(playlistId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val titleOverrides: StateFlow<Map<String, String>> = videoTitleOverrideRepository.overrides
 
     init {
         loadPlaylist()
@@ -75,6 +79,22 @@ class LocalPlaylistViewModel @Inject constructor(
     fun removeVideo(videoId: String) {
         viewModelScope.launch {
             repository.removeVideoFromPlaylist(playlistId, videoId)
+        }
+    }
+
+    fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.setCustomTitle(
+                videoId = videoId,
+                newTitle = newTitle,
+                originalTitle = originalTitle,
+            )
+        }
+    }
+
+    fun resetVideoTitle(videoId: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.resetTitle(videoId)
         }
     }
 }
