@@ -113,6 +113,7 @@ import com.selecttube.app.ui.common.LiquidGlassDragHandle
 import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.RenameVideoSheet
 import com.selecttube.app.ui.common.SelectTubeNavRail
 import com.selecttube.app.ui.common.SelectTubeTabRow
 import com.selecttube.app.ui.common.ShimmerVideoCard
@@ -154,11 +155,13 @@ fun FeedScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val watchHistory by viewModel.watchHistory.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
     var selectedFeedTab by rememberSaveable { mutableIntStateOf(0) }
     val feedGridState = rememberLazyGridState()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
+    var activeRenameTarget by remember { mutableStateOf< Pair<String, String>? >(null) }
     var showCreateLocalPlaylistDialog by remember { mutableStateOf(false) }
     var newLocalPlaylistName by remember { mutableStateOf("") }
     var showCategorySheet by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +169,7 @@ fun FeedScreen(
     val colors = SelectTubeTheme.colors
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
-    val assignedPlaylistIds by produceState<List<String>>(
+    val assignedPlaylistIds by produceState< List<String> >(
         initialValue = emptyList(),
         key1 = activeAddToPlaylistTarget?.videoId,
     ) {
@@ -297,16 +300,21 @@ fun FeedScreen(
     }
 
     activeActionTarget?.let { target ->
+        val hasCustomTitle = target.videoId in titleOverrides
+        val originalTitle = state.videos.firstOrNull { it.videoId.ifBlank { it.url } == target.videoId }?.title
+            ?: watchHistory.firstOrNull { it.videoId == target.videoId }?.title
+            ?: target.title
         VideoActionBottomSheet(
             video = target,
             isCurrentlyPlaying = isCurrentlyPlaying,
+            hasCustomTitle = hasCustomTitle,
             onDismiss = { activeActionTarget = null },
             onPlayInPlayer = {
                 activeActionTarget = null
                 onVideoClick(
                     VideoFeedItem(
                         videoId = target.videoId,
-                        title = target.title,
+                        title = originalTitle,
                         channelName = target.channelName,
                         channelId = target.channelId,
                         thumbnailUrl = target.thumbnailUrl,
@@ -335,6 +343,28 @@ fun FeedScreen(
                 activeActionTarget = null
                 activeAddToPlaylistTarget = savedTarget
             },
+            onRename = {
+                activeActionTarget = null
+                activeRenameTarget = target.videoId to originalTitle
+            },
+        )
+    }
+
+    activeRenameTarget?.let { (videoId, originalTitle) ->
+        val customTitle = titleOverrides[videoId]
+        RenameVideoSheet(
+            videoTitle = customTitle ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = customTitle != null,
+            onSave = { newTitle ->
+                viewModel.renameVideo(videoId, newTitle, originalTitle)
+                activeRenameTarget = null
+            },
+            onReset = {
+                viewModel.resetVideoTitle(videoId)
+                activeRenameTarget = null
+            },
+            onDismiss = { activeRenameTarget = null },
         )
     }
 
@@ -614,8 +644,9 @@ fun FeedScreen(
                                                         span = { GridItemSpan(gridColumns) },
                                                     ) {
                                                         ContinueWatchingHero(
-                                                            item    = resumeCandidate,
-                                                            onClick = { onRecentVideoClick(resumeCandidate) },
+                                                            item         = resumeCandidate,
+                                                            displayTitle = titleOverrides[resumeCandidate.videoId] ?: resumeCandidate.title,
+                                                            onClick      = { onRecentVideoClick(resumeCandidate) },
                                                         )
                                                     }
                                                 }
@@ -634,10 +665,11 @@ fun FeedScreen(
                                                         contentType = { "video_item" },
                                                     ) { video ->
                                                         val videoKey = video.videoId.ifBlank { video.url }
-                                                        val target = remember(video, watchProgressMap[videoKey]) {
+                                                        val displayTitle = titleOverrides[videoKey] ?: video.title
+                                                        val target = remember(video, displayTitle, watchProgressMap[videoKey]) {
                                                             VideoActionTarget(
                                                                 videoId         = videoKey,
-                                                                title           = video.title,
+                                                                title           = displayTitle,
                                                                 channelName     = video.channelName,
                                                                 channelId       = video.channelId.orEmpty(),
                                                                 thumbnailUrl    = video.thumbnailUrl,
@@ -646,7 +678,7 @@ fun FeedScreen(
                                                             )
                                                         }
                                                         VideoItemCard(
-                                                            title           = video.title,
+                                                            title           = displayTitle,
                                                             channelName     = video.channelName,
                                                             thumbnailUrl    = video.thumbnailUrl,
                                                             durationSeconds = video.durationSeconds,
@@ -710,6 +742,7 @@ fun FeedScreen(
                                         state.categorisationEnabled &&
                                         state.selectedCategoryId != null
                                     ) watchHistory.filter { it.channelId in state.visibleChannelIds } else watchHistory,
+                                    titleOverrides = titleOverrides,
                                     onVideoClick   = onRecentVideoClick,
                                     onDeleteItem   = viewModel::deleteHistoryItem,
                                     onClearHistory = viewModel::clearWatchHistory,
@@ -954,6 +987,7 @@ private fun EditorialSectionHeader(title: String) {
 @Composable
 private fun ContinueWatchingHero(
     item: WatchHistoryEntity,
+    displayTitle: String = item.title,
     onClick: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -962,7 +996,7 @@ private fun ContinueWatchingHero(
     val progress = if (totalMs > 0L) (item.lastPositionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f) else 0f
     val remainingSec = ((totalMs - item.lastPositionMs).coerceAtLeast(0L)) / 1000L
     val remainingLabel = when {
-        remainingSec >= 3600 -> "${remainingSec / 3600}h ${(remainingSec % 3600) / 60}m left"
+        remainingSec >= 3600 -> "${remainingSec / 3600}h${(remainingSec % 3600) / 60}m left"
         remainingSec >= 60   -> "${remainingSec / 60}m left"
         else                 -> "${remainingSec}s left"
     }
@@ -1012,7 +1046,7 @@ private fun ContinueWatchingHero(
                         }
                         AsyncImage(
                             model              = req,
-                            contentDescription = item.title,
+                            contentDescription = displayTitle,
                             contentScale       = ContentScale.Crop,
                             modifier           = Modifier.fillMaxSize(),
                         )
@@ -1036,7 +1070,7 @@ private fun ContinueWatchingHero(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text     = item.title,
+                        text     = displayTitle,
                         style    = MaterialTheme.typography.titleSmall,
                         color    = colors.textPrimary,
                         maxLines = 2,
