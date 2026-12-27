@@ -77,6 +77,7 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun RecentsView(
     history: List<WatchHistoryEntity>,
+    titleOverrides: Map<String, String> = emptyMap(),
     onVideoClick: (WatchHistoryEntity) -> Unit,
     onDeleteItem: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -185,6 +186,7 @@ fun RecentsView(
             items(history, key = { it.videoId }) { item ->
                 RecentsItem(
                     item = item,
+                    titleOverrides = titleOverrides,
                     onClick = { onVideoClick(item) },
                     onDelete = { onDeleteItem(item.videoId) },
                     onMoreOptions = onMoreOptions,
@@ -198,6 +200,7 @@ fun RecentsView(
 @Composable
 private fun RecentsItem(
     item: WatchHistoryEntity,
+    titleOverrides: Map<String, String> = emptyMap(),
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onMoreOptions: ((VideoActionTarget) -> Unit)? = null,
@@ -214,11 +217,12 @@ private fun RecentsItem(
         durationMs = item.durationSeconds * 1_000L,
     )
     val progress = watchProgress.fraction
+    val displayTitle = titleOverrides[item.videoId] ?: item.title
 
-    val target = remember(item) {
+    val target = remember(item, displayTitle) {
         VideoActionTarget(
             videoId = item.videoId,
-            title = item.title,
+            title = displayTitle,
             channelName = item.channelName,
             channelId = item.channelId,
             thumbnailUrl = item.thumbnailUrl,
@@ -261,7 +265,7 @@ private fun RecentsItem(
                 }
                 AsyncImage(
                     model = req,
-                    contentDescription = item.title,
+                    contentDescription = displayTitle,
                     modifier = Modifier
                         .fillMaxSize()
                         .alpha(if (watchProgress.isWatched) 0.68f else 1f),
@@ -319,7 +323,7 @@ private fun RecentsItem(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.title,
+                    text = displayTitle,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
                     maxLines = 2,
