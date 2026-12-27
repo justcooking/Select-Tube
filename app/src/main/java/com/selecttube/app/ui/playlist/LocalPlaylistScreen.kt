@@ -63,6 +63,7 @@ import com.selecttube.app.data.db.LocalPlaylistVideoEntity
 import com.selecttube.app.playback.PlayQueueItem
 import com.selecttube.app.ui.common.LiquidGlassDestructivePillButton
 import com.selecttube.app.ui.common.LiquidGlassDialog
+import com.selecttube.app.ui.common.RenameVideoSheet
 import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
@@ -91,6 +92,8 @@ fun LocalPlaylistScreen(
     val colors = SelectTubeTheme.colors
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
+    var activeRenameTarget by remember { mutableStateOf< Pair<String, String>? >(null) }
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
     val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
 
