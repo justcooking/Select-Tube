@@ -13,6 +13,7 @@ import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.repository.CategoryRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import com.selecttube.app.data.youtube.ResolvedChannel
 import com.selecttube.app.data.youtube.ResolvedPlaylist
 import com.selecttube.app.data.youtube.VideoFeedItem
@@ -88,11 +89,30 @@ class ChannelViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
     private val categoryRepository: CategoryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
 
-    val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
+    val localPlaylists: StateFlow< List<LocalPlaylistWithCount> > = localPlaylistRepository
         .observeAllPlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val titleOverrides: StateFlow< Map<String, String> > = videoTitleOverrideRepository.overrides
+
+    fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.setCustomTitle(
+                videoId = videoId,
+                newTitle = newTitle,
+                originalTitle = originalTitle,
+            )
+        }
+    }
+
+    fun resetVideoTitle(videoId: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.resetTitle(videoId)
+        }
+    }
 
     fun createLocalPlaylist(name: String, initialVideo: VideoActionTarget? = null) {
         viewModelScope.launch {
