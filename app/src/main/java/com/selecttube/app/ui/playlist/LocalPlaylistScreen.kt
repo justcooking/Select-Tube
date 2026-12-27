@@ -365,6 +365,7 @@ fun LocalPlaylistScreen(
                     LocalPlaylistVideoRow(
                         index = index + 1,
                         video = video,
+                        titleOverrides = titleOverrides,
                         progress = watchProgress[video.videoId],
                         onClick = {
                             onPlayVideo(
@@ -392,6 +393,7 @@ fun LocalPlaylistScreen(
 private fun LocalPlaylistVideoRow(
     index: Int,
     video: LocalPlaylistVideoEntity,
+    titleOverrides: Map<String, String>,
     progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -463,7 +465,7 @@ private fun LocalPlaylistVideoRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = video.title,
+                text = titleOverrides[video.videoId] ?: video.title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = colors.textPrimary,
