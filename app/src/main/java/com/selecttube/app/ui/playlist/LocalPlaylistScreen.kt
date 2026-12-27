@@ -189,6 +189,17 @@ fun LocalPlaylistScreen(
         }
     }
 
+    activeRenameTarget?.let { (videoId, originalTitle) ->
+        RenameVideoSheet(
+            videoTitle = titleOverrides[videoId] ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = videoId in titleOverrides,
+            onSave = { viewModel.renameVideo(videoId, it, originalTitle); activeRenameTarget = null },
+            onReset = { viewModel.resetVideoTitle(videoId); activeRenameTarget = null },
+            onDismiss = { activeRenameTarget = null },
+        )
+    }
+
     Scaffold(
         containerColor = colors.surface0,
         topBar = {
@@ -376,6 +387,7 @@ fun LocalPlaylistScreen(
                                 watchProgress[video.videoId]?.resumePositionMs ?: 0L,
                             )
                         },
+                        onRename = { activeRenameTarget = video.videoId to video.title },
                         onRemove = { viewModel.removeVideo(video.videoId) },
                     )
                     HorizontalDivider(
@@ -396,6 +408,7 @@ private fun LocalPlaylistVideoRow(
     titleOverrides: Map<String, String>,
     progress: com.selecttube.app.data.repository.WatchProgress?,
     onClick: () -> Unit,
+    onRename: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -482,6 +495,17 @@ private fun LocalPlaylistVideoRow(
             )
         }
 
+        IconButton(
+            onClick = onRename,
+            modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "Rename",
+                tint = colors.textMuted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         IconButton(
             onClick = onRemove,
             modifier = Modifier.size(SelectTubeSpacing.MinTouchSize),
