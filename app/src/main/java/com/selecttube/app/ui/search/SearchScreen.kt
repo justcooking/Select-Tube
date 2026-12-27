@@ -36,7 +36,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import com.selecttube.app.ui.common.RenameVideoSheet
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -134,6 +136,8 @@ fun SearchScreen(
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
+    var activeRenameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val assignedPlaylistIds by produceState<List<String>>(
         initialValue = emptyList(),
@@ -205,6 +209,17 @@ fun SearchScreen(
                 viewModel.createLocalPlaylist(name, target)
             },
             onDismiss = { activeAddToPlaylistTarget = null },
+        )
+    }
+
+    activeRenameTarget?.let { (videoId, originalTitle) ->
+        RenameVideoSheet(
+            videoTitle = titleOverrides[videoId] ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = videoId in titleOverrides,
+            onSave = { viewModel.renameVideo(videoId, it, originalTitle); activeRenameTarget = null },
+            onReset = { viewModel.resetVideoTitle(videoId); activeRenameTarget = null },
+            onDismiss = { activeRenameTarget = null },
         )
     }
 
@@ -486,6 +501,7 @@ fun SearchScreen(
                                 }
                                 SearchResultCard(
                                     video = video,
+                                    titleOverrides = titleOverrides,
                                     progress = watchProgress[video.videoId],
                                     onVideoClick = {
                                         val progress = watchProgress[video.videoId]
@@ -494,6 +510,7 @@ fun SearchScreen(
                                     onChannelClick = {
                                         onChannelClick(video.channelId, video.channelName)
                                     },
+                                    onRename = { activeRenameTarget = video.videoId to video.title },
                                     onMoreOptions = { activeActionTarget = target },
                                 )
                             }
@@ -677,9 +694,11 @@ private fun ChannelFilterChipsBar(
 @Composable
 private fun SearchResultCard(
     video: VideoFeedItem,
+    titleOverrides: Map<String, String>,
     progress: com.selecttube.app.data.repository.WatchProgress?,
     onVideoClick: () -> Unit,
     onChannelClick: () -> Unit,
+    onRename: () -> Unit,
     onMoreOptions: () -> Unit,
 ) {
     val colors = SelectTubeTheme.colors
@@ -782,7 +801,7 @@ private fun SearchResultCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = video.title,
+                    text = titleOverrides[video.videoId] ?: video.title,
                     color = colors.textPrimary,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -826,6 +845,17 @@ private fun SearchResultCard(
                 }
             }
 
+            IconButton(
+                onClick = onRename,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Rename",
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             IconButton(
                 onClick = onMoreOptions,
                 modifier = Modifier.size(36.dp),
