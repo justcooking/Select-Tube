@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.domain.Channel
@@ -39,7 +40,26 @@ class SearchViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
     private val youtubeRepository: YouTubeRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
+
+    val titleOverrides: StateFlow< Map<String, String> > = videoTitleOverrideRepository.overrides
+
+    fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.setCustomTitle(
+                videoId = videoId,
+                newTitle = newTitle,
+                originalTitle = originalTitle,
+            )
+        }
+    }
+
+    fun resetVideoTitle(videoId: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.resetTitle(videoId)
+        }
+    }
 
     val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
         .observeAllPlaylists()
