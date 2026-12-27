@@ -3,10 +3,11 @@ package com.selecttube.app.di
 import android.content.Context
 import androidx.room.Room
 import com.selecttube.app.data.db.AppDatabase
-import com.selecttube.app.data.db.ChannelDao
 import com.selecttube.app.data.db.CategoryDao
+import com.selecttube.app.data.db.ChannelDao
 import com.selecttube.app.data.db.LocalPlaylistDao
 import com.selecttube.app.data.db.PlaylistDao
+import com.selecttube.app.data.db.VideoTitleOverrideDao
 import com.selecttube.app.data.db.WatchHistoryDao
 import dagger.Module
 import dagger.Provides
@@ -32,6 +33,7 @@ object AppModule {
                 AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4,
                 AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6,
             )
             .build()
 
@@ -49,4 +51,7 @@ object AppModule {
 
     @Provides
     fun provideLocalPlaylistDao(db: AppDatabase): LocalPlaylistDao = db.localPlaylistDao()
+
+    @Provides
+    fun provideVideoTitleOverrideDao(db: AppDatabase): VideoTitleOverrideDao = db.videoTitleOverrideDao()
 }
