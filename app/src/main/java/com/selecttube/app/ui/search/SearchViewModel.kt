@@ -28,12 +28,28 @@ import javax.inject.Inject
 data class SearchUiState(
     val query: String = "",
     val activeChannels: List<Channel> = emptyList(),
+    val matchingChannels: List<Channel> = emptyList(),
     val selectedChannelId: String? = null, // null means "All Channels"
     val results: List<VideoFeedItem> = emptyList(),
     val isLoading: Boolean = false,
     val hasSearched: Boolean = false,
     val errorMessage: String? = null,
 )
+
+internal fun filterMatchingChannels(query: String, channels: List<Channel>): List<Channel> {
+    val trimmed = query.trim()
+    if (trimmed.isBlank()) return emptyList()
+    val lower = trimmed.lowercase()
+    return channels
+        .filter { channel ->
+            channel.name.lowercase().contains(lower) ||
+                channel.channelId.lowercase().contains(lower)
+        }
+        .sortedWith(
+            compareByDescending<Channel> { it.name.lowercase().startsWith(lower) }
+                .thenBy { it.name.lowercase() }
+        )
+}
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -43,7 +59,7 @@ class SearchViewModel @Inject constructor(
     private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
 
-    val titleOverrides: StateFlow< Map<String, String> > = videoTitleOverrideRepository.overrides
+    val titleOverrides: StateFlow<Map<String, String>> = videoTitleOverrideRepository.overrides
 
     fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
         viewModelScope.launch {
@@ -110,7 +126,12 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             channelRepository.channels.collect { allChannels ->
                 val active = allChannels.filter { it.isActive }
-                _uiState.update { it.copy(activeChannels = active) }
+                _uiState.update { state ->
+                    state.copy(
+                        activeChannels = active,
+                        matchingChannels = filterMatchingChannels(state.query, active),
+                    )
+                }
             }
         }
     }
@@ -124,6 +145,7 @@ class SearchViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     query = newQuery,
+                    matchingChannels = emptyList(),
                     results = emptyList(),
                     isLoading = false,
                     hasSearched = false,
@@ -137,6 +159,7 @@ class SearchViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 query = newQuery,
+                matchingChannels = filterMatchingChannels(newQuery, it.activeChannels),
                 results = emptyList(),
                 isLoading = true,
                 hasSearched = false,
@@ -173,6 +196,7 @@ class SearchViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 query = "",
+                matchingChannels = emptyList(),
                 results = emptyList(),
                 isLoading = false,
                 hasSearched = false,

@@ -318,6 +318,10 @@ class PlayerViewModel @Inject constructor(
         playerManager.removeQueueItem(index)
     }
 
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        playerManager.moveQueueItem(fromIndex, toIndex)
+    }
+
     fun clearQueue() {
         playerManager.clearQueue()
     }
