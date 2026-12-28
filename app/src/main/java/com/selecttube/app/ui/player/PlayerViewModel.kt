@@ -5,10 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.selecttube.app.data.preferences.AppMode
 import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import com.selecttube.app.data.repository.WatchHistoryRepository
 import com.selecttube.app.playback.PlayerManager
 import com.selecttube.app.playback.PlayQueueItem
-import com.selecttube.app.playback.SleepTimerInfo
 import com.selecttube.app.util.PasswordSecurity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -38,6 +38,7 @@ class PlayerViewModel @Inject constructor(
     private val channelRepository: ChannelRepository,
     private val watchHistoryRepository: WatchHistoryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
 
     val uiState = playerManager.playbackState
@@ -47,6 +48,7 @@ class PlayerViewModel @Inject constructor(
     val history = playerManager.history
     val sleepTimer = playerManager.sleepTimer
     val localPlaylists = localPlaylistRepository.observeAllPlaylists()
+    val titleOverrides: StateFlow<Map<String, String>> = videoTitleOverrideRepository.overrides
 
     private val _isPlayerExpanded = MutableStateFlow(false)
     val isPlayerExpanded: StateFlow<Boolean> = _isPlayerExpanded.asStateFlow()
@@ -113,6 +115,22 @@ class PlayerViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.setCustomTitle(
+                videoId = videoId,
+                newTitle = newTitle,
+                originalTitle = originalTitle,
+            )
+        }
+    }
+
+    fun resetVideoTitle(videoId: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.resetTitle(videoId)
         }
     }
 

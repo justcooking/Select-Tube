@@ -19,7 +19,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -48,6 +47,7 @@ import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import com.selecttube.app.data.youtube.PlayableStream
 import com.selecttube.app.data.youtube.ResolvedPlaybackInfo
 import com.selecttube.app.data.youtube.StreamResolver
@@ -210,6 +210,7 @@ private class CustomMediaSourceFactory(
 class PlayerManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val streamResolver: StreamResolver,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
 
@@ -337,6 +338,24 @@ class PlayerManager @Inject constructor(
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
+
+        // Reactively update active media notification metadata when a video is renamed or reset
+        scope.launch {
+            videoTitleOverrideRepository.overrides.collect { overrides ->
+                val info = currentPlaybackInfo ?: return@collect
+                if (info.videoId.isBlank()) return@collect
+                val resolvedTitle = overrides[info.videoId] ?: info.title
+                if (player.mediaMetadata.title?.toString() != resolvedTitle) {
+                    val updatedMetadata = MediaMetadata.Builder()
+                        .setTitle(resolvedTitle)
+                        .setArtist(info.channelName)
+                        .setArtworkUri(info.thumbnailUrl?.let { Uri.parse(it) })
+                        .build()
+                    player.setPlaylistMetadata(updatedMetadata)
+                }
+            }
+        }
+
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _playbackState.update {
@@ -500,7 +519,13 @@ class PlayerManager @Inject constructor(
                     is PlayableStream.Progressive -> nextInfo.audioTrack
                 }
 
-                player.setPlaylistMetadata(mediaItem.mediaMetadata)
+                val resolvedNextTitle = videoTitleOverrideRepository.resolveTitle(nextInfo.videoId, nextInfo.title)
+                val transitionMetadata = MediaMetadata.Builder()
+                    .setTitle(resolvedNextTitle)
+                    .setArtist(nextInfo.channelName)
+                    .setArtworkUri(nextInfo.thumbnailUrl?.let { Uri.parse(it) })
+                    .build()
+                player.setPlaylistMetadata(transitionMetadata)
 
                 player.trackSelectionParameters = player.trackSelectionParameters
                     .buildUpon()
@@ -851,8 +876,10 @@ class PlayerManager @Inject constructor(
         invalidatePreloadedNext()
 
         val preserveBackgroundOnly = _playbackState.value.isBackgroundOnly
+        val rawInitialTitle = initialTitle ?: currentPlaybackInfo?.title ?: "Loading..."
+        val resolvedInitialTitle = videoTitleOverrideRepository.resolveTitle(urlOrId, rawInitialTitle)
         val initialMetadata = MediaMetadata.Builder()
-            .setTitle(initialTitle ?: currentPlaybackInfo?.title ?: "Loading...")
+            .setTitle(resolvedInitialTitle)
             .setArtist(initialChannel ?: currentPlaybackInfo?.channelName ?: "")
             .setArtworkUri(
                 initialThumbnail?.let { Uri.parse(it) }
@@ -916,8 +943,9 @@ class PlayerManager @Inject constructor(
                     is PlayableStream.Progressive -> s.quality
                 }
 
+                val resolvedTitle = videoTitleOverrideRepository.resolveTitle(info.videoId, info.title)
                 val metadata = MediaMetadata.Builder()
-                    .setTitle(info.title)
+                    .setTitle(resolvedTitle)
                     .setArtist(info.channelName)
                     .setArtworkUri(info.thumbnailUrl?.let { Uri.parse(it) })
                     .build()
@@ -1122,8 +1150,9 @@ class PlayerManager @Inject constructor(
                 resolvedInfoMap[nextInfo.videoId] = nextInfo
                 streamMap[nextInfo.videoId] = nextInfo.stream
 
+                val resolvedTitle = videoTitleOverrideRepository.resolveTitle(nextInfo.videoId, nextInfo.title)
                 val metadata = MediaMetadata.Builder()
-                    .setTitle(nextInfo.title)
+                    .setTitle(resolvedTitle)
                     .setArtist(nextInfo.channelName)
                     .setArtworkUri(nextInfo.thumbnailUrl?.let { Uri.parse(it) })
                     .build()
@@ -1279,8 +1308,9 @@ class PlayerManager @Inject constructor(
         val currentPos = player.currentPosition
         val wasPlaying = player.isPlaying
 
+        val resolvedTitle = videoTitleOverrideRepository.resolveTitle(newInfo.videoId, newInfo.title)
         val metadata = MediaMetadata.Builder()
-            .setTitle(newInfo.title)
+            .setTitle(resolvedTitle)
             .setArtist(newInfo.channelName)
             .setArtworkUri(newInfo.thumbnailUrl?.let { Uri.parse(it) })
             .build()
@@ -1341,8 +1371,9 @@ class PlayerManager @Inject constructor(
         val currentPos = player.currentPosition
         val wasPlaying = player.isPlaying
 
+        val resolvedTitle = videoTitleOverrideRepository.resolveTitle(newInfo.videoId, newInfo.title)
         val metadata = MediaMetadata.Builder()
-            .setTitle(newInfo.title)
+            .setTitle(resolvedTitle)
             .setArtist(newInfo.channelName)
             .setArtworkUri(newInfo.thumbnailUrl?.let { Uri.parse(it) })
             .build()
@@ -1390,7 +1421,12 @@ class PlayerManager @Inject constructor(
         val currentInfo = currentPlaybackInfo ?: return
         val currentPos = player.currentPosition
         val wasPlaying = player.isPlaying
-        val metadata = player.mediaMetadata
+        val resolvedTitle = videoTitleOverrideRepository.resolveTitle(currentInfo.videoId, currentInfo.title)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(resolvedTitle)
+            .setArtist(currentInfo.channelName)
+            .setArtworkUri(currentInfo.thumbnailUrl?.let { Uri.parse(it) })
+            .build()
 
         if (subtitleName == null) {
             val mediaItem = MediaItem.Builder()
@@ -1543,8 +1579,9 @@ class PlayerManager @Inject constructor(
                     val freshInfo = streamResolver.reResolve(currentPlaybackInfo!!)
                     currentPlaybackInfo = freshInfo
                     resolvedInfoMap[freshInfo.videoId] = freshInfo
+                    val resolvedTitle = videoTitleOverrideRepository.resolveTitle(freshInfo.videoId, freshInfo.title)
                     val metadata = MediaMetadata.Builder()
-                        .setTitle(freshInfo.title)
+                        .setTitle(resolvedTitle)
                         .setArtist(freshInfo.channelName)
                         .setArtworkUri(freshInfo.thumbnailUrl?.let { Uri.parse(it) })
                         .build()

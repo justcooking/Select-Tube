@@ -89,6 +89,7 @@ import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.RenameVideoSheet
 import com.selecttube.app.ui.common.ShimmerVideoCard
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
@@ -119,12 +120,14 @@ fun ChannelScreen(
     val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
     val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
+    var activeRenameTarget by remember { mutableStateOf< Pair<String, String>? >(null) }
     var showCategoryMenu by remember { mutableStateOf(false) }
 
     val assignedPlaylistIds by produceState<List<String>>(
@@ -154,16 +157,20 @@ fun ChannelScreen(
     }
 
     activeActionTarget?.let { target ->
+        val hasCustomTitle = target.videoId in titleOverrides
         VideoActionBottomSheet(
             video = target,
             isCurrentlyPlaying = isCurrentlyPlaying,
+            hasCustomTitle = hasCustomTitle,
             onDismiss = { activeActionTarget = null },
             onPlayInPlayer = {
                 activeActionTarget = null
+                val originalTitle = state.videos.firstOrNull { it.videoId.ifBlank { it.url } == target.videoId }?.title
+                    ?: target.title
                 onVideoClick(
                     VideoFeedItem(
                         videoId = target.videoId,
-                        title = target.title,
+                        title = originalTitle,
                         channelName = target.channelName,
                         channelId = target.channelId,
                         thumbnailUrl = target.thumbnailUrl,
@@ -192,6 +199,30 @@ fun ChannelScreen(
                 activeActionTarget = null
                 activeAddToPlaylistTarget = savedTarget
             },
+            onRename = {
+                val originalTitle = state.videos.firstOrNull { it.videoId.ifBlank { it.url } == target.videoId }?.title
+                    ?: target.title
+                activeActionTarget = null
+                activeRenameTarget = target.videoId to originalTitle
+            },
+        )
+    }
+
+    activeRenameTarget?.let { (videoId, originalTitle) ->
+        val customTitle = titleOverrides[videoId]
+        RenameVideoSheet(
+            videoTitle = customTitle ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = customTitle != null,
+            onSave = { newTitle ->
+                viewModel.renameVideo(videoId, newTitle, originalTitle)
+                activeRenameTarget = null
+            },
+            onReset = {
+                viewModel.resetVideoTitle(videoId)
+                activeRenameTarget = null
+            },
+            onDismiss = { activeRenameTarget = null },
         )
     }
 
@@ -784,9 +815,11 @@ fun ChannelScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
                                                     pair.forEach { shortVideo ->
+                                                        val shortKey = shortVideo.videoId.ifBlank { shortVideo.url }
+                                                        val shortDisplayTitle = titleOverrides[shortKey] ?: shortVideo.title
                                                         Box(modifier = Modifier.weight(1f)) {
                                                             ShortGridItem(
-                                                                video = shortVideo,
+                                                                video = shortVideo.copy(title = shortDisplayTitle),
                                                                 progress = watchProgress[shortVideo.videoId],
                                                                 onClick = {
                                                                     val progress = watchProgress[shortVideo.videoId]
@@ -808,10 +841,11 @@ fun ChannelScreen(
                                             }
                                             items(state.videos, key = { it.videoId.ifBlank { it.url } }) { video ->
                                                 val videoKey = video.videoId.ifBlank { video.url }
-                                                val target = remember(video, watchProgress[videoKey]) {
+                                                val displayTitle = titleOverrides[videoKey] ?: video.title
+                                                val target = remember(video, displayTitle, watchProgress[videoKey]) {
                                                     VideoActionTarget(
                                                         videoId = videoKey,
-                                                        title = video.title,
+                                                        title = displayTitle,
                                                         channelName = video.channelName,
                                                         channelId = video.channelId.orEmpty(),
                                                         thumbnailUrl = video.thumbnailUrl,
@@ -820,7 +854,7 @@ fun ChannelScreen(
                                                     )
                                                 }
                                                 ChannelWidescreenVideoItem(
-                                                    video = video,
+                                                    video = video.copy(title = displayTitle),
                                                     isLiveTab = state.selectedCategory == ChannelCategory.LIVESTREAMS,
                                                     progress = watchProgress[videoKey],
                                                     onClick = {

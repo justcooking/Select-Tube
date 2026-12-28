@@ -73,6 +73,7 @@ import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.RenameVideoSheet
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.WatchProgressOverlay
@@ -101,11 +102,13 @@ fun PlaylistScreen(
     val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
     val watchProgressViewModel: WatchProgressViewModel = hiltViewModel()
     val watchProgress by watchProgressViewModel.progress.collectAsStateWithLifecycle()
 
     var activeActionTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
     var activeAddToPlaylistTarget by remember { mutableStateOf<VideoActionTarget?>(null) }
+    var activeRenameTarget by remember { mutableStateOf< Pair<String, String>? >(null) }
 
     val assignedPlaylistIds by produceState<List<String>>(
         initialValue = emptyList(),
@@ -120,16 +123,20 @@ fun PlaylistScreen(
     }
 
     activeActionTarget?.let { target ->
+        val hasCustomTitle = target.videoId in titleOverrides
         VideoActionBottomSheet(
             video = target,
             isCurrentlyPlaying = isCurrentlyPlaying,
+            hasCustomTitle = hasCustomTitle,
             onDismiss = { activeActionTarget = null },
             onPlayInPlayer = {
                 activeActionTarget = null
+                val originalTitle = state.videos.firstOrNull { it.videoId.ifBlank { it.url } == target.videoId }?.title
+                    ?: target.title
                 onVideoClick(
                     VideoFeedItem(
                         videoId = target.videoId,
-                        title = target.title,
+                        title = originalTitle,
                         channelName = target.channelName,
                         channelId = target.channelId,
                         thumbnailUrl = target.thumbnailUrl,
@@ -158,6 +165,30 @@ fun PlaylistScreen(
                 activeActionTarget = null
                 activeAddToPlaylistTarget = savedTarget
             },
+            onRename = {
+                val originalTitle = state.videos.firstOrNull { it.videoId.ifBlank { it.url } == target.videoId }?.title
+                    ?: target.title
+                activeActionTarget = null
+                activeRenameTarget = target.videoId to originalTitle
+            },
+        )
+    }
+
+    activeRenameTarget?.let { (videoId, originalTitle) ->
+        val customTitle = titleOverrides[videoId]
+        RenameVideoSheet(
+            videoTitle = customTitle ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = customTitle != null,
+            onSave = { newTitle ->
+                viewModel.renameVideo(videoId, newTitle, originalTitle)
+                activeRenameTarget = null
+            },
+            onReset = {
+                viewModel.resetVideoTitle(videoId)
+                activeRenameTarget = null
+            },
+            onDismiss = { activeRenameTarget = null },
         )
     }
 
@@ -345,22 +376,24 @@ fun PlaylistScreen(
                             }
 
                             itemsIndexed(state.videos, key = { _, v -> v.videoId }) { index, video ->
-                                val target = remember(video, watchProgress[video.videoId.ifBlank { video.url }]) {
+                                val videoKey = video.videoId.ifBlank { video.url }
+                                val displayTitle = titleOverrides[videoKey] ?: video.title
+                                val target = remember(video, displayTitle, watchProgress[videoKey]) {
                                     VideoActionTarget(
-                                        videoId = video.videoId.ifBlank { video.url },
-                                        title = video.title,
+                                        videoId = videoKey,
+                                        title = displayTitle,
                                         channelName = video.channelName,
                                         channelId = video.channelId.orEmpty(),
                                         thumbnailUrl = video.thumbnailUrl,
                                         durationSeconds = video.durationSeconds,
-                                        resumePositionMs = watchProgress[video.videoId.ifBlank { video.url }]
+                                        resumePositionMs = watchProgress[videoKey]
                                             ?.resumePositionMs ?: 0L,
                                     )
                                 }
                                 PlaylistTrackItem(
                                     index = index + 1,
-                                    video = video,
-                                    progress = watchProgress[video.videoId.ifBlank { video.url }],
+                                    video = video.copy(title = displayTitle),
+                                    progress = watchProgress[videoKey],
                                     isInteractive = state.isAllowed && state.isActive,
                                     onClick = {
                                         if (!state.isAllowed) {

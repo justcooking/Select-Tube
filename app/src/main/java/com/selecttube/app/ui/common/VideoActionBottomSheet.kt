@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -64,6 +65,8 @@ fun VideoActionBottomSheet(
     onPlayNext: () -> Unit,
     onEnqueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    hasCustomTitle: Boolean = false,
+    onRename: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = SelectTubeTheme.colors
@@ -197,6 +200,17 @@ fun VideoActionBottomSheet(
                     onDismiss()
                 },
             )
+
+            if (onRename != null) {
+                LiquidGlassSheetRow(
+                    icon = Icons.Default.Edit,
+                    title = if (hasCustomTitle) "Edit custom title" else "Rename video",
+                    onClick = {
+                        onRename()
+                        onDismiss()
+                    },
+                )
+            }
         }
     }
 }

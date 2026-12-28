@@ -22,8 +22,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,6 +61,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -83,13 +86,13 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WifiOff
 import com.selecttube.app.ui.common.ErrorKind
+import com.selecttube.app.ui.common.RenameVideoSheet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -182,7 +185,7 @@ import kotlin.math.absoluteValue
 private fun lerpDp(start: Dp, stop: Dp, fraction: Float): Dp =
     (start.value + (stop.value - start.value) * fraction).dp
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
@@ -199,14 +202,32 @@ fun PlayerScreen(
     val hasNextInQueue = currentQueueIndex >= 0 && currentQueueIndex < queue.lastIndex
     val sleepTimer by viewModel.sleepTimer.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle(emptyList())
+    val titleOverrides by viewModel.titleOverrides.collectAsStateWithLifecycle()
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     var showSavePlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showSpeedSheet by rememberSaveable { mutableStateOf(false) }
     var showChaptersSheet by rememberSaveable { mutableStateOf(false) }
+    var showRenameSheet by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val coroutineScope = rememberCoroutineScope()
+
+    val currentVideoId = state.playbackInfo?.videoId.orEmpty()
+    val originalTitle = state.playbackInfo?.title.orEmpty()
+    val resolvedTitle = remember(currentVideoId, originalTitle, titleOverrides) {
+        if (currentVideoId.isNotBlank()) titleOverrides[currentVideoId] ?: originalTitle else originalTitle
+    }
+    val displayQueue = remember(queue, titleOverrides) {
+        if (titleOverrides.isEmpty()) {
+            queue
+        } else {
+            queue.map { item ->
+                val custom = titleOverrides[item.videoId]
+                if (custom != null) item.copy(title = custom) else item
+            }
+        }
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val permissionLauncher = rememberLauncherForActivityResult(
@@ -702,7 +723,7 @@ fun PlayerScreen(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                text = state.playbackInfo?.title.orEmpty().ifBlank { "Playing video" },
+                                text = resolvedTitle.ifBlank { "Playing video" },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary,
@@ -793,23 +814,26 @@ fun PlayerScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(
-                                    if (hasDescription) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                isDescriptionExpanded = !isDescriptionExpanded
-                                            }
-                                            .padding(vertical = 2.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
+                                .clip(RoundedCornerShape(6.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (hasDescription) {
+                                            isDescriptionExpanded = !isDescriptionExpanded
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (currentVideoId.isNotBlank()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showRenameSheet = true
+                                        }
+                                    },
+                                )
+                                .padding(vertical = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                text = state.playbackInfo?.title.orEmpty().ifBlank { "Loading video..." },
+                                text = resolvedTitle.ifBlank { "Loading video..." },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -960,7 +984,6 @@ fun PlayerScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        // Icon-only 5-button action row: Background (play/pause when active), Pop-up (PiP), Queue, Speed, Share
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1171,10 +1194,10 @@ fun PlayerScreen(
                             }
                         }
 
-                        if (queue.isNotEmpty()) {
+                        if (displayQueue.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(18.dp))
                             PlayerQueueSection(
-                                queue = queue,
+                                queue = displayQueue,
                                 currentQueueIndex = currentQueueIndex,
                                 isPlaying = state.isPlaying,
                                 isEnded = state.isEnded,
@@ -1859,7 +1882,7 @@ fun PlayerScreen(
                     if (!isInPipMode && state.isEnded && state.error == null && !state.isResolving) {
                         PlayerEndedOverlay(
                             thumbnailUrl = state.playbackInfo?.thumbnailUrl,
-                            title = state.playbackInfo?.title.orEmpty(),
+                            title = resolvedTitle,
                             onReplay = {
                                 viewModel.replay()
                                 controlsVisible = true
@@ -1940,6 +1963,24 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+
+    if (showRenameSheet && currentVideoId.isNotBlank()) {
+        val customTitle = titleOverrides[currentVideoId]
+        RenameVideoSheet(
+            videoTitle = customTitle ?: originalTitle,
+            originalTitle = originalTitle,
+            hasCustomTitle = customTitle != null,
+            onSave = { newTitle ->
+                viewModel.renameVideo(currentVideoId, newTitle, originalTitle)
+                showRenameSheet = false
+            },
+            onReset = {
+                viewModel.resetVideoTitle(currentVideoId)
+                showRenameSheet = false
+            },
+            onDismiss = { showRenameSheet = false },
+        )
     }
 
     if (parentalRestriction.isBedtimeRestricted) {
@@ -2054,7 +2095,7 @@ fun PlayerScreen(
 
     if (showQueueSheet) {
         PlayerQueueBottomSheet(
-            queue = queue,
+            queue = displayQueue,
             currentQueueIndex = currentQueueIndex,
             isPlaying = state.isPlaying,
             isEnded = state.isEnded,

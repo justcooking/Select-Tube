@@ -3,28 +3,29 @@ package com.selecttube.app.ui.feed
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.db.CategoryEntity
+import com.selecttube.app.data.db.LocalPlaylistWithCount
 import com.selecttube.app.data.db.PlaylistDao
 import com.selecttube.app.data.db.WatchHistoryEntity
 import com.selecttube.app.data.preferences.AppMode
-import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.repository.CategoryRepository
+import com.selecttube.app.data.repository.ChannelRepository
 import com.selecttube.app.data.repository.LocalPlaylistRepository
+import com.selecttube.app.data.repository.VideoTitleOverrideRepository
 import com.selecttube.app.data.repository.WatchHistoryRepository
 import com.selecttube.app.data.update.AppReleaseInfo
 import com.selecttube.app.data.update.AppUpdateManager
 import com.selecttube.app.data.update.UpdateState
-import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.ChannelVideosPage
+import com.selecttube.app.data.youtube.VideoFeedItem
 import com.selecttube.app.data.youtube.YouTubeRepository
 import com.selecttube.app.domain.Channel
 import com.selecttube.app.ui.common.ErrorContext
 import com.selecttube.app.ui.common.ErrorTranslator
 import com.selecttube.app.ui.common.VideoActionTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -41,9 +42,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import java.util.Collections
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabExtractor
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -83,11 +84,14 @@ class FeedViewModel @Inject constructor(
     private val watchHistoryRepository: WatchHistoryRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
     private val playlistDao: PlaylistDao,
+    private val videoTitleOverrideRepository: VideoTitleOverrideRepository,
 ) : ViewModel() {
 
     val localPlaylists: StateFlow<List<LocalPlaylistWithCount>> = localPlaylistRepository
         .observeAllPlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val titleOverrides: StateFlow< Map<String, String> > = videoTitleOverrideRepository.overrides
 
     private val _uiState = MutableStateFlow(FeedUiState())
     val uiState: StateFlow<FeedUiState> = _uiState.asStateFlow()
@@ -533,6 +537,23 @@ class FeedViewModel @Inject constructor(
             }
         }
         return errorMap
+    }
+
+    // ── Video Title Override Operations ───────────────────────────────────────
+    fun renameVideo(videoId: String, newTitle: String, originalTitle: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.setCustomTitle(
+                videoId = videoId,
+                newTitle = newTitle,
+                originalTitle = originalTitle,
+            )
+        }
+    }
+
+    fun resetVideoTitle(videoId: String) {
+        viewModelScope.launch {
+            videoTitleOverrideRepository.resetTitle(videoId)
+        }
     }
 
     // ── Watch History Operations ───────────────────────────────────────────────

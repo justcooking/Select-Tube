@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WatchHistoryEntity::class,
         LocalPlaylistEntity::class,
         LocalPlaylistVideoEntity::class,
+        VideoTitleOverrideEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun localPlaylistDao(): LocalPlaylistDao
+    abstract fun videoTitleOverrideDao(): VideoTitleOverrideDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -118,6 +120,21 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("ALTER TABLE `channels` ADD COLUMN `categoryId` TEXT DEFAULT NULL")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_title_overrides` (
+                        `videoId` TEXT NOT NULL,
+                        `customTitle` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`videoId`)
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }
