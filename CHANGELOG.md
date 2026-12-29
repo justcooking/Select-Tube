@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.6.1
+- **Smoother mini-player morph!** Shrinking and expanding the video player now flows as one continuous Liquid Glass transition with rounded corners, capsule controls that glide into place, and details that detach smoothly as you drag.
+
 ## v1.6.0
 - **Rename any video!** Give videos your own custom titles across Feed, Recents, Channels, Playlists, Search, Player, Queue, and Notifications—and reset back to the original title anytime.
 - **Drag-to-reorder your queue!** Grab the handle on any video in the inline queue card or full queue sheet to drag it up or down with tactile haptic feedback, just like YouTube.
