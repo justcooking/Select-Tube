@@ -650,8 +650,8 @@ fun PlayerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(miniPlayerHeight)
-                            .padding(start = 108.dp, end = 4.dp)
+                            .height(metrics.capsuleHeight)
+                            .padding(start = metrics.miniControlsStartPadding, end = 4.dp)
                             .align(Alignment.TopStart)
                             .graphicsLayer {
                                 alpha = metrics.miniControlsAlpha
@@ -719,6 +719,7 @@ fun PlayerScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .graphicsLayer { alpha = metrics.titleColumnAlpha }
                                 .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -802,7 +803,10 @@ fun PlayerScreen(
                             .requiredWidth(screenWidth)
                             .padding(top = topPaddingBelowVideo)
                             .fillMaxHeight()
-                            .graphicsLayer { alpha = metrics.detailsAlpha }
+                            .graphicsLayer {
+                                alpha = metrics.detailsAlpha
+                                translationY = with(density) { metrics.detailsDetachOffsetY.toPx() }
+                            }
                             .verticalScroll(rememberScrollState(), enabled = metrics.collapseProgress < 0.15f)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
