@@ -177,6 +177,7 @@ fun FullscreenEdgeGestureOverlay(
 
                 if (!change.pressed) {
                     if (lockedVertical) {
+                        change.consume()
                         verticalVelocityNorm = 0f
                         activeGesture = ActiveEdgeGesture.NONE
                         hideTrigger++
