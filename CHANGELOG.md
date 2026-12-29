@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.6.0
+- **Rename any video!** Give videos your own custom titles across Feed, Recents, Channels, Playlists, Search, Player, Queue, and Notifications—and reset back to the original title anytime.
+- **Drag-to-reorder your queue!** Grab the handle on any video in the inline queue card or full queue sheet to drag it up or down with tactile haptic feedback, just like YouTube.
+- **Instant channel search!** Matching allowed channels now appear right at the top of Search as you type, so you can jump straight to a channel without waiting for video results.
+
 ## v1.5.0
 - **Fresh, cleaner player bar + Share button!** We trimmed the text off the player buttons so they sit evenly in a sleek 5-icon row—and added a brand-new Share button to send videos to friends in one tap.
 - **Stable Volume is here!** No more riding your volume buttons between quiet and loud videos. Flip on **Stable volume** right inside the speed menu to keep every video at a comfortable, even level.
