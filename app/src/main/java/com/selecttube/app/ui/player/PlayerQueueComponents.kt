@@ -86,7 +86,7 @@ import java.util.Locale
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
-internal interface QueueReorderEntryPoint {
+interface QueueReorderEntryPoint {
     fun playerManager(): PlayerManager
 }
 
@@ -100,7 +100,10 @@ private fun rememberQueueMoveHandler(onMoveItem: ((Int, Int) -> Unit)?): (Int, I
                 .fromApplication(context.applicationContext, QueueReorderEntryPoint::class.java)
                 .playerManager()
         }.getOrNull()
-        { from, to -> manager?.moveQueueItem(from, to) }
+        val handler: (Int, Int) -> Unit = { from, to ->
+            manager?.moveQueueItem(from, to)
+        }
+        handler
     }
 }
 
