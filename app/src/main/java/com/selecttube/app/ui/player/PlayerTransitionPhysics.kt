@@ -326,7 +326,20 @@ class PlayerSheetController(
 
 @Composable
 fun rememberPlayerSheetController(
-    initialAnchor: PlayerSheetAnchor = PlayerSheetAnchor.EXPANDED,
+    initialExpanded: Boolean = true,
+): PlayerSheetController {
+    val scope = rememberCoroutineScope()
+    return remember(scope) {
+        PlayerSheetController(
+            initialAnchor = if (initialExpanded) PlayerSheetAnchor.EXPANDED else PlayerSheetAnchor.COLLAPSED,
+            scope = scope,
+        )
+    }
+}
+
+@Composable
+fun rememberPlayerSheetController(
+    initialAnchor: PlayerSheetAnchor,
 ): PlayerSheetController {
     val scope = rememberCoroutineScope()
     return remember(scope) {
