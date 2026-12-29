@@ -1,6 +1,7 @@
 package com.selecttube.app.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -40,18 +42,31 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.selecttube.app.playback.PlayQueueItem
+import com.selecttube.app.playback.PlayerManager
 import com.selecttube.app.playback.SleepTimerInfo
 import com.selecttube.app.ui.common.LiquidGlassDragHandle
 import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
@@ -63,7 +78,31 @@ import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.hairlineBorder
 import com.selecttube.app.ui.theme.liquidGlassShell
 import com.selecttube.app.ui.theme.tactileClickable
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import java.util.Locale
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface QueueReorderEntryPoint {
+    fun playerManager(): PlayerManager
+}
+
+@Composable
+private fun rememberQueueMoveHandler(onMoveItem: ((Int, Int) -> Unit)?): (Int, Int) -> Unit {
+    if (onMoveItem != null) return onMoveItem
+    val context = LocalContext.current
+    return remember(context) {
+        val manager = runCatching {
+            EntryPointAccessors
+                .fromApplication(context.applicationContext, QueueReorderEntryPoint::class.java)
+                .playerManager()
+        }.getOrNull()
+        { from, to -> manager?.moveQueueItem(from, to) }
+    }
+}
 
 /**
  * Monochrome Liquid Glass inline queue preview card shown in portrait player mode.
@@ -83,15 +122,24 @@ internal fun PlayerQueueSection(
     onOpenFullQueue: () -> Unit,
     modifier: Modifier = Modifier,
     isEnded: Boolean = false,
+    onMoveItem: ((Int, Int) -> Unit)? = null,
 ) {
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
+    val resolvedMoveHandler = rememberQueueMoveHandler(onMoveItem)
+    val currentMoveHandler by rememberUpdatedState(resolvedMoveHandler)
+
     val upcomingCount = if (currentQueueIndex in queue.indices) {
         (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
     } else {
         queue.size
     }
     val cardShape = RoundedCornerShape(20.dp)
+
+    val defaultRowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    var rowHeightPx by remember { mutableFloatStateOf(defaultRowHeightPx) }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = modifier
@@ -180,12 +228,61 @@ internal fun PlayerQueueSection(
             } else {
                 (currentQueueIndex - 1).coerceAtMost(queue.size - 4)
             }
-            val previewItems = queue.subList(previewStart, (previewStart + 4).coerceAtMost(queue.size))
+            val previewEnd = (previewStart + 4).coerceAtMost(queue.size)
+            val previewItems = queue.subList(previewStart, previewEnd)
+            val currentPreviewStart by rememberUpdatedState(previewStart)
+            val currentPreviewEnd by rememberUpdatedState(previewEnd)
+            val canReorder = previewItems.size > 1
 
             previewItems.forEachIndexed { localIdx, item ->
                 val actualIdx = previewStart + localIdx
+                val currentActualIdx by rememberUpdatedState(actualIdx)
                 val isCurrent = actualIdx == currentQueueIndex
                 val isPlayed = currentQueueIndex >= 0 && actualIdx < currentQueueIndex
+                val isDragging = draggingIndex == actualIdx
+
+                val dragModifier = if (canReorder) {
+                    Modifier.pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                draggingIndex = currentActualIdx
+                                dragOffsetY = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDragEnd = {
+                                draggingIndex = null
+                                dragOffsetY = 0f
+                            },
+                            onDragCancel = {
+                                draggingIndex = null
+                                dragOffsetY = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val from = draggingIndex ?: return@detectVerticalDragGestures
+                                dragOffsetY += dragAmount
+                                val stepHeight = rowHeightPx.coerceAtLeast(1f)
+                                val threshold = stepHeight * 0.55f
+                                if (dragOffsetY > threshold && from < currentPreviewEnd - 1) {
+                                    val to = from + 1
+                                    currentMoveHandler(from, to)
+                                    draggingIndex = to
+                                    dragOffsetY -= stepHeight
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                } else if (dragOffsetY < -threshold && from > currentPreviewStart) {
+                                    val to = from - 1
+                                    currentMoveHandler(from, to)
+                                    draggingIndex = to
+                                    dragOffsetY += stepHeight
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+
                 QueueRowItem(
                     index = actualIdx,
                     item = item,
@@ -193,13 +290,28 @@ internal fun PlayerQueueSection(
                     isPlayed = isPlayed,
                     isPlaying = isPlaying,
                     isEnded = isCurrent && isEnded,
+                    showDragHandle = canReorder,
+                    isDragging = isDragging,
+                    dragModifier = dragModifier,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onPlayItem(actualIdx)
+                        if (draggingIndex == null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPlayItem(actualIdx)
+                        }
                     },
                     onRemove = if (!isCurrent) {
                         { onRemoveItem(actualIdx) }
                     } else null,
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .onSizeChanged { size ->
+                            if (size.height > 0) rowHeightPx = size.height.toFloat()
+                        }
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY else 0f
+                            scaleX = if (isDragging) 1.02f else 1f
+                            scaleY = if (isDragging) 1.02f else 1f
+                        },
                 )
             }
 
@@ -238,15 +350,25 @@ internal fun PlayerQueueBottomSheet(
     onSaveAsPlaylist: () -> Unit,
     onDismiss: () -> Unit,
     isEnded: Boolean = false,
+    onMoveIndex: ((Int, Int) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val colors = SelectTubeTheme.colors
     val haptic = LocalHapticFeedback.current
+    val resolvedMoveHandler = rememberQueueMoveHandler(onMoveIndex)
+    val currentMoveHandler by rememberUpdatedState(resolvedMoveHandler)
+    val currentQueueSize by rememberUpdatedState(queue.size)
+
     val upcomingCount = if (currentQueueIndex in queue.indices) {
         (queue.size - 1 - currentQueueIndex).coerceAtLeast(0)
     } else {
         queue.size
     }
+
+    val defaultRowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    var rowHeightPx by remember { mutableFloatStateOf(defaultRowHeightPx) }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -364,6 +486,7 @@ internal fun PlayerQueueBottomSheet(
                 val listState = rememberLazyListState(
                     initialFirstVisibleItemIndex = currentQueueIndex.coerceIn(0, queue.lastIndex),
                 )
+                val canReorder = queue.size > 1
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -372,8 +495,53 @@ internal fun PlayerQueueBottomSheet(
                         .padding(horizontal = 12.dp),
                 ) {
                     itemsIndexed(queue) { index, item ->
+                        val currentIndex by rememberUpdatedState(index)
                         val isCurrent = index == currentQueueIndex
                         val isPlayed = currentQueueIndex >= 0 && index < currentQueueIndex
+                        val isDragging = draggingIndex == index
+
+                        val dragModifier = if (canReorder) {
+                            Modifier.pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        draggingIndex = currentIndex
+                                        dragOffsetY = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDragEnd = {
+                                        draggingIndex = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingIndex = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val from = draggingIndex ?: return@detectVerticalDragGestures
+                                        dragOffsetY += dragAmount
+                                        val stepHeight = rowHeightPx.coerceAtLeast(1f)
+                                        val threshold = stepHeight * 0.55f
+                                        if (dragOffsetY > threshold && from < currentQueueSize - 1) {
+                                            val to = from + 1
+                                            currentMoveHandler(from, to)
+                                            draggingIndex = to
+                                            dragOffsetY -= stepHeight
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        } else if (dragOffsetY < -threshold && from > 0) {
+                                            val to = from - 1
+                                            currentMoveHandler(from, to)
+                                            draggingIndex = to
+                                            dragOffsetY += stepHeight
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+
                         QueueRowItem(
                             index = index,
                             item = item,
@@ -381,14 +549,29 @@ internal fun PlayerQueueBottomSheet(
                             isPlayed = isPlayed,
                             isPlaying = isPlaying,
                             isEnded = isCurrent && isEnded,
+                            showDragHandle = canReorder,
+                            isDragging = isDragging,
+                            dragModifier = dragModifier,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPlayIndex(index)
-                                onDismiss()
+                                if (draggingIndex == null) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onPlayIndex(index)
+                                    onDismiss()
+                                }
                             },
                             onRemove = if (!isCurrent) {
                                 { onRemoveIndex(index) }
                             } else null,
+                            modifier = Modifier
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .onSizeChanged { size ->
+                                    if (size.height > 0) rowHeightPx = size.height.toFloat()
+                                }
+                                .graphicsLayer {
+                                    translationY = if (isDragging) dragOffsetY else 0f
+                                    scaleX = if (isDragging) 1.02f else 1f
+                                    scaleY = if (isDragging) 1.02f else 1f
+                                },
                         )
                     }
                 }
@@ -458,31 +641,51 @@ private fun QueueRowItem(
     isPlayed: Boolean,
     isPlaying: Boolean,
     isEnded: Boolean = false,
+    showDragHandle: Boolean = false,
+    isDragging: Boolean = false,
+    dragModifier: Modifier = Modifier,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = SelectTubeTheme.colors
     val rowShape = RoundedCornerShape(SelectTubeRadius.Thumbnail)
     val thumbShape = RoundedCornerShape(6.dp)
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(
-                if (isCurrent) {
+                if (isCurrent || isDragging) {
                     Modifier.liquidGlassShell(
                         shape = rowShape,
                         blurRadius = 14.dp,
-                        elevation = 0.dp,
+                        elevation = if (isDragging) 8.dp else 0.dp,
                     )
                 } else {
                     Modifier.clip(rowShape)
                 }
             )
             .tactileClickable(pressedScale = 0.98f, onClick = onClick)
-            .padding(12.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showDragHandle) {
+            Box(
+                modifier = dragModifier
+                    .size(width = 28.dp, height = 40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DragHandle,
+                    contentDescription = "Drag to reorder",
+                    tint = if (isDragging) colors.accent else colors.textMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+        }
+
         Box(
             modifier = Modifier.width(24.dp),
             contentAlignment = Alignment.CenterStart,
