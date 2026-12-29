@@ -35,10 +35,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import com.selecttube.app.ui.common.RenameVideoSheet
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -94,12 +94,14 @@ import com.selecttube.app.domain.Channel
 import com.selecttube.app.ui.common.AddToPlaylistSheet
 import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.common.RenameVideoSheet
 import com.selecttube.app.ui.common.VideoActionBottomSheet
 import com.selecttube.app.ui.common.VideoActionTarget
 import com.selecttube.app.ui.common.WatchProgressOverlay
 import com.selecttube.app.ui.common.WatchProgressViewModel
 import com.selecttube.app.ui.theme.LiquidGlassPhysics
 import com.selecttube.app.ui.theme.SelectTubeMotion
+import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
 import com.selecttube.app.ui.theme.drawLiquidGlassPill
 import com.selecttube.app.ui.theme.hairlineBorder
@@ -282,7 +284,7 @@ fun SearchScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 if (state.query.isEmpty()) {
                                     Text(
-                                        text = "Search allowed channels...",
+                                        text = "Search channels & videos...",
                                         color = colors.textMuted,
                                         style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 1,
@@ -360,6 +362,153 @@ fun SearchScreen(
             // Body content depending on state
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
+                    !state.hasSearched && state.query.isBlank() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 32.dp)
+                                .padding(bottom = listBottomPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                LiquidGlassEmptyMedallion(
+                                    icon = Icons.Default.Search,
+                                    size = 72.dp,
+                                    iconSize = 30.dp,
+                                    iconTint = colors.textPrimary,
+                                )
+
+                                Text(
+                                    text = "Search Allowed Channels",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                )
+
+                                Text(
+                                    text = "Type a channel name or keywords to find channels and videos strictly from your active allowed channels.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+
+                    state.matchingChannels.isNotEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = listBottomPadding),
+                        ) {
+                            item(key = "channels_header") {
+                                Text(
+                                    text = "CHANNELS · ${state.matchingChannels.size}",
+                                    style = SelectTubeTextStyles.SectionHeader,
+                                    color = colors.textMuted,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                )
+                            }
+
+                            items(state.matchingChannels, key = { "channel_${it.channelId}" }) { channel ->
+                                SearchChannelResultRow(
+                                    channel = channel,
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onChannelClick(channel.channelId, channel.name)
+                                    },
+                                )
+                            }
+
+                            when {
+                                state.isLoading -> {
+                                    item(key = "videos_loading") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = colors.accent,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = "Searching videos...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                state.results.isNotEmpty() -> {
+                                    item(key = "videos_header") {
+                                        Text(
+                                            text = "VIDEOS · ${state.results.size}",
+                                            style = SelectTubeTextStyles.SectionHeader,
+                                            color = colors.textMuted,
+                                            modifier = Modifier.padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                top = 14.dp,
+                                                bottom = 6.dp,
+                                            ),
+                                        )
+                                    }
+
+                                    items(state.results, key = { it.videoId }) { video ->
+                                        val target = remember(video, watchProgress[video.videoId]) {
+                                            VideoActionTarget(
+                                                videoId = video.videoId.ifBlank { video.url },
+                                                title = video.title,
+                                                channelName = video.channelName,
+                                                channelId = video.channelId.orEmpty(),
+                                                thumbnailUrl = video.thumbnailUrl,
+                                                durationSeconds = video.durationSeconds,
+                                                resumePositionMs = watchProgress[video.videoId]?.resumePositionMs ?: 0L,
+                                            )
+                                        }
+                                        SearchResultCard(
+                                            video = video,
+                                            titleOverrides = titleOverrides,
+                                            progress = watchProgress[video.videoId],
+                                            onVideoClick = {
+                                                val progress = watchProgress[video.videoId]
+                                                onVideoClick(video.copy(resumePositionMs = progress?.resumePositionMs ?: 0L))
+                                            },
+                                            onChannelClick = {
+                                                onChannelClick(video.channelId, video.channelName)
+                                            },
+                                            onRename = { activeRenameTarget = video.videoId to video.title },
+                                            onMoreOptions = { activeActionTarget = target },
+                                        )
+                                    }
+                                }
+
+                                state.hasSearched -> {
+                                    item(key = "no_videos_footer") {
+                                        Text(
+                                            text = "No matching videos found",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textMuted,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     state.isLoading -> {
                         Box(
                             modifier = Modifier
@@ -437,42 +586,6 @@ fun SearchScreen(
                         }
                     }
 
-                    !state.hasSearched && state.query.isBlank() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 32.dp)
-                                .padding(bottom = listBottomPadding),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                LiquidGlassEmptyMedallion(
-                                    icon = Icons.Default.Search,
-                                    size = 72.dp,
-                                    iconSize = 30.dp,
-                                    iconTint = colors.textPrimary,
-                                )
-
-                                Text(
-                                    text = "Search Allowed Channels",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.textPrimary,
-                                )
-
-                                Text(
-                                    text = "Type keywords or select a channel chip above to find videos strictly from your active allowed channels.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textSecondary,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
-                        }
-                    }
-
                     else -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
@@ -519,6 +632,82 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchChannelResultRow(
+    channel: Channel,
+    onClick: () -> Unit,
+) {
+    val colors = SelectTubeTheme.colors
+    val rowShape = RoundedCornerShape(14.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .liquidGlassShell(
+                shape = rowShape,
+                blurRadius = 16.dp,
+                elevation = 0.dp,
+            )
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(colors.surface2)
+                .hairlineBorder(CircleShape, colors.hairline),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!channel.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = channel.thumbnailUrl,
+                    contentDescription = channel.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = channel.name.take(1).uppercase(),
+                    color = colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = channel.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (channel.channelId.startsWith("@")) channel.channelId else "Open channel",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = "Open ${channel.name}",
+            tint = colors.textMuted,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
