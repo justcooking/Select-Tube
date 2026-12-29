@@ -80,6 +80,34 @@ private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleW
 internal fun shouldDisableVideoTrack(isAppInBackground: Boolean, isBackgroundOnly: Boolean): Boolean =
     isAppInBackground || isBackgroundOnly
 
+internal data class QueueMoveResult<T>(
+    val items: List<T>,
+    val newCurrentIndex: Int,
+)
+
+internal fun <T> moveQueueItemInList(
+    items: List<T>,
+    currentIndex: Int,
+    fromIndex: Int,
+    toIndex: Int,
+): QueueMoveResult<T> {
+    if (fromIndex == toIndex || fromIndex !in items.indices || toIndex !in items.indices) {
+        return QueueMoveResult(items, currentIndex)
+    }
+    val mutable = items.toMutableList()
+    val moved = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, moved)
+
+    val updatedCurrent = when {
+        currentIndex !in items.indices -> currentIndex
+        currentIndex == fromIndex -> toIndex
+        fromIndex < currentIndex && toIndex >= currentIndex -> currentIndex - 1
+        fromIndex > currentIndex && toIndex <= currentIndex -> currentIndex + 1
+        else -> currentIndex
+    }
+    return QueueMoveResult(mutable, updatedCurrent)
+}
+
 data class PlayQueueItem(
     val videoId: String,
     val title: String,
@@ -717,6 +745,23 @@ class PlayerManager @Inject constructor(
         if (index < currentIdx) {
             _currentQueueIndex.update { (it - 1).coerceAtLeast(0) }
         }
+        invalidatePreloadedNext()
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val currentQueue = _queue.value
+        val currentIdx = _currentQueueIndex.value
+        if (fromIndex == toIndex || fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices) {
+            return
+        }
+        val result = moveQueueItemInList(
+            items = currentQueue,
+            currentIndex = currentIdx,
+            fromIndex = fromIndex,
+            toIndex = toIndex,
+        )
+        _queue.value = result.items
+        _currentQueueIndex.value = result.newCurrentIndex
         invalidatePreloadedNext()
     }
 
