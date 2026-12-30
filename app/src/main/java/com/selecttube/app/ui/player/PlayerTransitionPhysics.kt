@@ -56,7 +56,9 @@ object PlayerMorphConstants {
  *
  * Every frozen intermediate scroll position `p` maintains:
  * 1. Continuous monotonic 16:9 video scaling (`q = 1 - (1 - p)^1.45`) with zero mid-transition kink.
- * 2. Zero dead void: [capsuleHeight] hugs `videoHeight + 2 * videoInset` throughout the drag.
+ * 2. Zero dead void: [capsuleHeight] hugs `videoHeight + 2 * videoInset` throughout the drag, and
+ *    [videoTopOffset] absorbs `statusBarHeight` in lockstep with details detaching (`p = 0..0.16`)
+ *    so the video is always vertically centered with zero bottom clipping.
  * 3. Concentric corner radii: `videoCornerRadius = (containerCornerRadius - videoInset).coerceAtLeast(0.dp)`.
  * 4. Width-aware progressive capsule controls: play/close fade in first, then title/channel once room opens.
  */
@@ -87,6 +89,12 @@ data class PlayerTransitionMetrics(
     /** Video start & top inset inside the capsule: `0.dp -> 6.dp` smoothly across `p = 0f..0.22f`. */
     val videoStartPadding: Dp,
     val videoTopPadding: Dp,
+    /**
+     * Actual Y-offset of the video container inside the morphing sheet:
+     * transitions from `statusBarHeight` (`p = 0`) to `videoTopPadding` (`p >= 0.16`)
+     * in lockstep with [sheetHeight] collapsing to [capsuleHeight], preventing bottom clipping.
+     */
+    val videoTopOffset: Dp,
     /** On-video overlay controls fade immediately across `p = 0f..0.08f`. */
     val overlayControlsAlpha: Float,
     val isOverlayControlsInteractive: Boolean,
@@ -95,9 +103,9 @@ data class PlayerTransitionMetrics(
     val isDetailsVisible: Boolean,
     /** Downward detach translation (`0.dp -> 36.dp`) for the details sheet as it releases from the capsule. */
     val detailsDetachOffsetY: Dp,
-    /** Width-aware progressive alpha for capsule play/pause & close buttons (`availW: 64dp -> 108dp`). */
+    /** Width-aware progressive alpha for capsule play/pause & close buttons (`availW: 92dp -> 132dp`). */
     val actionButtonsAlpha: Float,
-    /** Width-aware progressive alpha for capsule title/channel stack (`availW: 108dp -> 152dp`). */
+    /** Width-aware progressive alpha for capsule title/channel stack (`availW: 168dp -> 212dp`). */
     val titleColumnAlpha: Float,
     /** Aggregate mini-player controls alpha (tracks [actionButtonsAlpha] for backwards compatibility). */
     val miniControlsAlpha: Float,
@@ -134,6 +142,7 @@ fun computePlayerTransitionMetrics(
     screenHeight: Dp = 800.dp,
     expandedVideoHeight: Dp = screenWidth * (9f / 16f),
     dockedBottomMargin: Dp = 88.dp,
+    statusBarHeight: Dp = 0.dp,
 ): PlayerTransitionMetrics {
     val p = collapseProgress.coerceIn(0f, 1f)
 
@@ -152,6 +161,7 @@ fun computePlayerTransitionMetrics(
     val videoCornerRadius = (containerCornerRadius - videoInset).coerceAtLeast(0.dp)
 
     // 4. Zero-void capsule height hugging the video at every intermediate position
+    //    and absorbing statusBarHeight over p = 0..0.16 so videoTopOffset == videoInset for all p >= 0.16
     val capsuleHeight = videoHeight + videoInset * 2
     val detailsDetachCurve = smoothstep(0f, 0.16f, p)
     val sheetHeight = if (p <= 0.001f) {
@@ -159,18 +169,19 @@ fun computePlayerTransitionMetrics(
     } else {
         lerp(screenHeight, capsuleHeight, detailsDetachCurve)
     }
+    val videoTopOffset = lerp(statusBarHeight, videoInset, detailsDetachCurve)
 
     // 5. Detaching expanded details & immediate on-video controls fade
     val overlayControlsAlpha = (1f - p / 0.08f).coerceIn(0f, 1f)
     val detailsAlpha = (1f - detailsDetachCurve).coerceIn(0f, 1f)
     val detailsDetachOffsetY = lerp(0.dp, PlayerMorphConstants.DetailsDetachTravel, detailsDetachCurve)
 
-    // 6. Width-aware progressive capsule controls (eliminates the dead zone)
+    // 6. Width-aware progressive capsule controls (accounts for two 48dp IconButtons = 96dp)
     val capsuleWidth = (screenWidth - horizontalInset * 2)
         .coerceAtLeast(PlayerMorphConstants.MiniVideoWidth + PlayerMorphConstants.MiniVideoInset * 2)
     val availableRightWidthDp = (capsuleWidth - videoWidth - videoInset * 2).value.coerceAtLeast(0f)
-    val actionButtonsAlpha = smoothstep(64f, 108f, availableRightWidthDp)
-    val titleColumnAlpha = smoothstep(108f, 152f, availableRightWidthDp)
+    val actionButtonsAlpha = smoothstep(92f, 132f, availableRightWidthDp)
+    val titleColumnAlpha = smoothstep(168f, 212f, availableRightWidthDp)
     val miniControlsStartPadding = videoInset + videoWidth + PlayerMorphConstants.MiniControlsGapFromVideo
 
     // 7. Liquid Glass shell & luminous hairline alive across every intermediate stage
@@ -193,6 +204,7 @@ fun computePlayerTransitionMetrics(
         videoCornerRadius = videoCornerRadius,
         videoStartPadding = videoInset,
         videoTopPadding = videoInset,
+        videoTopOffset = videoTopOffset,
         overlayControlsAlpha = overlayControlsAlpha,
         isOverlayControlsInteractive = p < 0.08f,
         detailsAlpha = detailsAlpha,
