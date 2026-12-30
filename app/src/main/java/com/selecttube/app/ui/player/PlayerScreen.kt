@@ -460,6 +460,7 @@ fun PlayerScreen(
             screenWidth = screenWidth,
             screenHeight = screenHeight,
             dockedBottomMargin = navBarHeight + bottomBarOffset,
+            statusBarHeight = statusBarHeight,
         )
         val progress = metrics.expandFraction
         val currentSheetOffsetY = lerpDp(collapsedOffsetY, 0.dp, progress)
@@ -620,14 +621,13 @@ fun PlayerScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
 
-                if (!inFullscreenMode && !isInPipMode && progress > 0.6f) {
-                    val statusAlpha = ((progress - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                if (!inFullscreenMode && !isInPipMode && metrics.isDetailsVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(statusBarHeight)
                             .align(Alignment.TopCenter)
-                            .alpha(statusAlpha)
+                            .graphicsLayer { alpha = metrics.detailsAlpha }
                             .background(Color.Black),
                     )
                 }
@@ -650,8 +650,8 @@ fun PlayerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(miniPlayerHeight)
-                            .padding(start = 108.dp, end = 4.dp)
+                            .height(metrics.capsuleHeight)
+                            .padding(start = metrics.miniControlsStartPadding, end = 4.dp)
                             .align(Alignment.TopStart)
                             .graphicsLayer {
                                 alpha = metrics.miniControlsAlpha
@@ -719,6 +719,7 @@ fun PlayerScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .graphicsLayer { alpha = metrics.titleColumnAlpha }
                                 .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -802,7 +803,10 @@ fun PlayerScreen(
                             .requiredWidth(screenWidth)
                             .padding(top = topPaddingBelowVideo)
                             .fillMaxHeight()
-                            .graphicsLayer { alpha = metrics.detailsAlpha }
+                            .graphicsLayer {
+                                alpha = metrics.detailsAlpha
+                                translationY = with(density) { metrics.detailsDetachOffsetY.toPx() }
+                            }
                             .verticalScroll(rememberScrollState(), enabled = metrics.collapseProgress < 0.15f)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1228,7 +1232,7 @@ fun PlayerScreen(
                     }
                 }
 
-                val videoTop = lerpDp(metrics.videoTopPadding, statusBarHeight, progress)
+                val videoTop = metrics.videoTopOffset
                 val videoShape = RoundedCornerShape(metrics.videoCornerRadius)
 
                 val videoBoxModifier = when {
@@ -1892,7 +1896,7 @@ fun PlayerScreen(
                     }
 
                     val activeError = state.userError
-                    if (!isInPipMode && activeError != null && progress > 0.5f) {
+                    if (!isInPipMode && activeError != null && metrics.isDetailsVisible) {
                         val errorIcon = when (activeError.kind) {
                             ErrorKind.UPCOMING -> Icons.Rounded.Schedule
                             ErrorKind.RESTRICTED -> Icons.Rounded.Lock
@@ -1903,6 +1907,7 @@ fun PlayerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .graphicsLayer { alpha = metrics.detailsAlpha }
                                 .background(Color.Black.copy(alpha = 0.86f))
                                 .padding(20.dp),
                             contentAlignment = Alignment.Center,
