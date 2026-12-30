@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,6 +84,7 @@ import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.takeout.TakeoutImportSheet
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
@@ -106,6 +108,7 @@ fun SettingsScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var channelToRemove by remember { mutableStateOf<ChannelItemUiState?>(null) }
     var playlistToRemove by remember { mutableStateOf<PlaylistItemUiState?>(null) }
+    var showTakeoutImport by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -297,6 +300,14 @@ fun SettingsScreen(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text("Import from YouTube", color = colors.textPrimary) },
+                        leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, tint = colors.textSecondary) },
+                        onClick = {
+                            showAddMenu = false
+                            showTakeoutImport = true
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Add Playlist", color = colors.textPrimary) },
                         leadingIcon = { Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = colors.textSecondary) },
                         onClick = {
@@ -468,12 +479,20 @@ fun SettingsScreen(
                             style = SelectTubeTextStyles.SectionHeader,
                             color = colors.textMuted,
                         )
-                        LiquidGlassSecondaryPillButton(
-                            text = "Add",
-                            icon = Icons.Default.Add,
-                            height = 32.dp,
-                            onClick = onAddChannel,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiquidGlassSecondaryPillButton(
+                                text = "Import",
+                                icon = Icons.Default.UploadFile,
+                                height = 32.dp,
+                                onClick = { showTakeoutImport = true },
+                            )
+                            LiquidGlassSecondaryPillButton(
+                                text = "Add",
+                                icon = Icons.Default.Add,
+                                height = 32.dp,
+                                onClick = onAddChannel,
+                            )
+                        }
                     }
                 }
 
@@ -570,6 +589,13 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    // ── Takeout Import Sheet ─────────────────────────────────────────────────
+    if (showTakeoutImport) {
+        TakeoutImportSheet(
+            onDismiss = { showTakeoutImport = false },
+        )
     }
 
     // ── Dialogs ──────────────────────────────────────────────────────────────
