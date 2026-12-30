@@ -11,6 +11,7 @@ class PlayerTransitionPhysicsTest {
 
     private val screenWidth = 390.dp
     private val screenHeight = 844.dp
+    private val statusBarHeight = 44.dp
 
     @Test
     fun expandedAndDockedEndpointsMatchExactGeometry() {
@@ -18,10 +19,12 @@ class PlayerTransitionPhysicsTest {
             collapseProgress = 0f,
             screenWidth = screenWidth,
             screenHeight = screenHeight,
+            statusBarHeight = statusBarHeight,
         )
         assertEquals(screenWidth.value, expanded.videoWidth.value, 0.01f)
         assertEquals(screenWidth.value * (9f / 16f), expanded.videoHeight.value, 0.01f)
         assertEquals(screenHeight.value, expanded.sheetHeight.value, 0.01f)
+        assertEquals(statusBarHeight.value, expanded.videoTopOffset.value, 0.01f)
         assertEquals(0f, expanded.containerCornerRadius.value, 0.01f)
         assertEquals(0f, expanded.videoCornerRadius.value, 0.01f)
         assertEquals(1f, expanded.detailsAlpha, 0.001f)
@@ -32,11 +35,13 @@ class PlayerTransitionPhysicsTest {
             collapseProgress = 1f,
             screenWidth = screenWidth,
             screenHeight = screenHeight,
+            statusBarHeight = statusBarHeight,
         )
         assertEquals(PlayerMorphConstants.MiniVideoWidth.value, docked.videoWidth.value, 0.01f)
         assertEquals(PlayerMorphConstants.MiniVideoHeight.value, docked.videoHeight.value, 0.01f)
         assertEquals(PlayerMorphConstants.MiniPlayerHeight.value, docked.capsuleHeight.value, 0.01f)
         assertEquals(PlayerMorphConstants.MiniPlayerHeight.value, docked.sheetHeight.value, 0.01f)
+        assertEquals(PlayerMorphConstants.MiniVideoInset.value, docked.videoTopOffset.value, 0.01f)
         assertEquals(PlayerMorphConstants.MiniPlayerCornerRadius.value, docked.containerCornerRadius.value, 0.01f)
         assertEquals(PlayerMorphConstants.MiniVideoCornerRadius.value, docked.videoCornerRadius.value, 0.01f)
         assertEquals(0f, docked.detailsAlpha, 0.001f)
@@ -55,6 +60,7 @@ class PlayerTransitionPhysicsTest {
                 collapseProgress = p,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
+                statusBarHeight = statusBarHeight,
             )
             assertTrue("videoWidth must strictly decrease at p=$p", m.videoWidth.value < prevWidth)
             assertTrue("videoHeight must strictly decrease at p=$p", m.videoHeight.value < prevHeight)
@@ -66,13 +72,14 @@ class PlayerTransitionPhysicsTest {
     }
 
     @Test
-    fun concentricCornerRadiusAndZeroVoidHoldAcrossAllIntermediateStages() {
+    fun concentricCornerRadiusZeroVoidAndNoBottomClippingHoldAtEveryStage() {
         for (step in 0..100) {
             val p = step / 100f
             val m = computePlayerTransitionMetrics(
                 collapseProgress = p,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
+                statusBarHeight = statusBarHeight,
             )
             val expectedInnerRadius = (m.containerCornerRadius.value - m.videoTopPadding.value).coerceAtLeast(0f)
             assertEquals(
@@ -90,6 +97,12 @@ class PlayerTransitionPhysicsTest {
                 0.01f,
             )
 
+            val videoBottom = m.videoTopOffset.value + m.videoHeight.value
+            assertTrue(
+                "Video must never overflow bottom of sheet at p=$p (bottom=$videoBottom, sheet=${m.sheetHeight.value})",
+                videoBottom <= m.sheetHeight.value + 0.01f,
+            )
+
             if (p >= 0.16f) {
                 assertEquals(
                     "sheetHeight must equal zero-void capsuleHeight once details detach (p=$p)",
@@ -97,12 +110,18 @@ class PlayerTransitionPhysicsTest {
                     m.sheetHeight.value,
                     0.01f,
                 )
+                assertEquals(
+                    "videoTopOffset must equal videoTopPadding once capsule forms so video is vertically centered (p=$p)",
+                    m.videoTopPadding.value,
+                    m.videoTopOffset.value,
+                    0.01f,
+                )
             }
         }
     }
 
     @Test
-    fun progressiveControlsRevealButtonsBeforeTitleWithNoDeadZone() {
+    fun progressiveControlsRevealButtonsBeforeTitleAndReachFullAlphaOnCompactPhones() {
         var sawButtonsBeforeTitle = false
         for (step in 0..100) {
             val p = step / 100f
@@ -110,6 +129,7 @@ class PlayerTransitionPhysicsTest {
                 collapseProgress = p,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
+                statusBarHeight = statusBarHeight,
             )
             assertTrue(
                 "Action buttons must never lag behind title column at p=$p",
@@ -120,5 +140,14 @@ class PlayerTransitionPhysicsTest {
             }
         }
         assertTrue("Play/close buttons should appear cleanly before title/channel", sawButtonsBeforeTitle)
+
+        val compactDocked = computePlayerTransitionMetrics(
+            collapseProgress = 1f,
+            screenWidth = 360.dp,
+            screenHeight = 780.dp,
+            statusBarHeight = statusBarHeight,
+        )
+        assertEquals(1f, compactDocked.actionButtonsAlpha, 0.001f)
+        assertEquals(1f, compactDocked.titleColumnAlpha, 0.001f)
     }
 }
