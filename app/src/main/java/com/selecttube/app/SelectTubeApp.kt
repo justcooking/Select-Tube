@@ -8,14 +8,20 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.selecttube.app.data.youtube.ChannelHydrator
 import com.selecttube.app.data.youtube.DownloaderImpl
 import com.selecttube.app.playback.PlaybackService
 import dagger.hilt.android.HiltAndroidApp
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.localization.Localization
+import javax.inject.Inject
 
 @HiltAndroidApp
 class SelectTubeApp : Application(), ImageLoaderFactory {
+
+    @Inject
+    lateinit var channelHydrator: ChannelHydrator
+
     override fun onCreate() {
         super.onCreate()
         // Initialize NewPipe Extractor with custom OkHttp downloader and default localization
@@ -23,6 +29,8 @@ class SelectTubeApp : Application(), ImageLoaderFactory {
         // Register the playback notification channel at app start so it exists
         // before the service is created and before any notification is posted.
         createPlaybackNotificationChannel()
+        // Quietly hydrate avatars for any channels bulk-imported from Google Takeout.
+        channelHydrator.scheduleBackgroundSweep()
     }
 
     /**

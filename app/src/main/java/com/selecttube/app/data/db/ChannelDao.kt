@@ -22,6 +22,22 @@ interface ChannelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(channels: List<ChannelEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(channels: List<ChannelEntity>): List<Long>
+
+    @Query("SELECT channelId FROM channels")
+    suspend fun getAllChannelIds(): List<String>
+
+    @Query("SELECT channelId FROM channels WHERE thumbnailUrl IS NULL OR thumbnailUrl = ''")
+    suspend fun getUnhydratedChannelIds(): List<String>
+
+    @Query(
+        "UPDATE channels SET thumbnailUrl = :thumbnailUrl, " +
+            "name = CASE WHEN name = channelId THEN :name ELSE name END " +
+            "WHERE channelId = :channelId"
+    )
+    suspend fun updateMetadata(channelId: String, name: String, thumbnailUrl: String?)
+
     @Query("DELETE FROM channels WHERE channelId = :id")
     suspend fun deleteById(id: String)
 

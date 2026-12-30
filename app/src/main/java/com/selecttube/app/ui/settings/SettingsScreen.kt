@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,6 +84,7 @@ import com.selecttube.app.ui.common.LiquidGlassEmptyMedallion
 import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
+import com.selecttube.app.ui.takeout.TakeoutImportDialog
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
@@ -106,6 +108,7 @@ fun SettingsScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var channelToRemove by remember { mutableStateOf<ChannelItemUiState?>(null) }
     var playlistToRemove by remember { mutableStateOf<PlaylistItemUiState?>(null) }
+    var showTakeoutImport by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -120,6 +123,12 @@ fun SettingsScreen(
         onInstall = viewModel::installUpdate,
         onRetry = viewModel::retryUpdate,
     )
+
+    if (showTakeoutImport && uiState.appMode == AppMode.ADULT) {
+        TakeoutImportDialog(
+            onDismiss = { showTakeoutImport = false },
+        )
+    }
 
     // ── 1. Full Screen Parent Gate in Child Mode when locked ──────────────────
     if (uiState.appMode == AppMode.CHILD && !uiState.isParentUnlocked) {
@@ -296,6 +305,16 @@ fun SettingsScreen(
                             onAddChannel()
                         },
                     )
+                    if (uiState.appMode == AppMode.ADULT) {
+                        DropdownMenuItem(
+                            text = { Text("Import from YouTube", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, tint = colors.textSecondary) },
+                            onClick = {
+                                showAddMenu = false
+                                showTakeoutImport = true
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Add Playlist", color = colors.textPrimary) },
                         leadingIcon = { Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = colors.textSecondary) },
@@ -468,12 +487,22 @@ fun SettingsScreen(
                             style = SelectTubeTextStyles.SectionHeader,
                             color = colors.textMuted,
                         )
-                        LiquidGlassSecondaryPillButton(
-                            text = "Add",
-                            icon = Icons.Default.Add,
-                            height = 32.dp,
-                            onClick = onAddChannel,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (uiState.appMode == AppMode.ADULT) {
+                                LiquidGlassSecondaryPillButton(
+                                    text = "Import",
+                                    icon = Icons.Default.UploadFile,
+                                    height = 32.dp,
+                                    onClick = { showTakeoutImport = true },
+                                )
+                            }
+                            LiquidGlassSecondaryPillButton(
+                                text = "Add",
+                                icon = Icons.Default.Add,
+                                height = 32.dp,
+                                onClick = onAddChannel,
+                            )
+                        }
                     }
                 }
 

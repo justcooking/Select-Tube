@@ -99,6 +99,19 @@ class ChannelRepository @Inject constructor(
 
     suspend fun addChannels(entities: List<ChannelEntity>) = dao.insertAll(entities)
 
+    suspend fun addChannelsIgnoreConflicts(entities: List<ChannelEntity>): List<Long> =
+        dao.insertAllIgnore(entities)
+
+    suspend fun getAllChannelIds(): Set<String> = dao.getAllChannelIds().toSet()
+
+    suspend fun getUnhydratedChannelIds(): List<String> = dao.getUnhydratedChannelIds()
+
+    suspend fun updateChannelMetadata(
+        channelId: String,
+        name: String,
+        thumbnailUrl: String?,
+    ) = dao.updateMetadata(channelId, name, thumbnailUrl)
+
     /** Removes a channel by ID. Used for both "Remove" (active) and "Cancel" (pending). */
     suspend fun removeChannel(channelId: String) = dao.deleteById(channelId)
 

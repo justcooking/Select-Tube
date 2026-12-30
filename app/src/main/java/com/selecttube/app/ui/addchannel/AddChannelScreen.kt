@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassTextField
+import com.selecttube.app.ui.takeout.TakeoutImportDialog
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
@@ -82,11 +85,22 @@ fun AddChannelScreen(
     val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var showTakeoutImport by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.isSuccess) {
         if (state.isSuccess) {
             onNavigateBack()
         }
+    }
+
+    if (showTakeoutImport && state.appMode == AppMode.ADULT) {
+        TakeoutImportDialog(
+            onDismiss = { showTakeoutImport = false },
+            onImportComplete = {
+                showTakeoutImport = false
+                onNavigateBack()
+            },
+        )
     }
 
     Scaffold(
@@ -145,6 +159,16 @@ fun AddChannelScreen(
                     selected = state.selectedTab == AddChannelTab.DIRECT_INPUT,
                     onClick = { viewModel.onTabSelected(AddChannelTab.DIRECT_INPUT) },
                     modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (state.appMode == AppMode.ADULT) {
+                LiquidGlassSecondaryPillButton(
+                    text = "Import Subscriptions from YouTube",
+                    icon = Icons.Default.UploadFile,
+                    height = 42.dp,
+                    onClick = { showTakeoutImport = true },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
