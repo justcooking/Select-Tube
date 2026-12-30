@@ -1354,6 +1354,18 @@ fun PlayerScreen(
                         )
                     }
 
+                    FullscreenEdgeGestureOverlay(
+                        isFullscreen = inFullscreenMode &&
+                            !isInPipMode &&
+                            !state.isEnded &&
+                            !state.isBackgroundOnly &&
+                            state.error == null &&
+                            !isQualityMenuOpen &&
+                            !isAudioMenuOpen &&
+                            !isSubtitleMenuOpen,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
                     val showSubtitleOverlay = !isInPipMode && state.selectedSubtitle != null && !state.isBackgroundOnly && progress > 0.5f && currentCues.isNotEmpty()
                     if (showSubtitleOverlay) {
                         val subtitleText = remember(currentCues) {
