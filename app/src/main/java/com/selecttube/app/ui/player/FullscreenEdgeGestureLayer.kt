@@ -307,6 +307,7 @@ internal fun LiquidGlassEdgeMeter(
         animationSpec = LiquidGlassPhysics.ExpandSpring,
         label = "liquidEdgeMeterFill",
     )
+    val clampedFill = animatedFill.coerceIn(0f, 1f)
 
     val speed = abs(velocityNorm).coerceIn(0f, 1f)
     val animatedStretchY by animateFloatAsState(
@@ -345,8 +346,8 @@ internal fun LiquidGlassEdgeMeter(
         ) {
             val icon = when {
                 !isVolume -> Icons.Default.Brightness6
-                animatedFill <= 0.01f -> Icons.AutoMirrored.Filled.VolumeOff
-                animatedFill < 0.45f -> Icons.AutoMirrored.Filled.VolumeDown
+                clampedFill <= 0.01f -> Icons.AutoMirrored.Filled.VolumeOff
+                clampedFill < 0.45f -> Icons.AutoMirrored.Filled.VolumeDown
                 else -> Icons.AutoMirrored.Filled.VolumeUp
             }
 
@@ -399,7 +400,7 @@ internal fun LiquidGlassEdgeMeter(
                     )
 
                     // Luminous warm-bone fill + leading-edge meniscus glow
-                    val fillHeight = (size.height * animatedFill).coerceAtLeast(0f)
+                    val fillHeight = (size.height * clampedFill).coerceIn(0f, size.height)
                     if (fillHeight > 0.5f) {
                         val fillTop = size.height - fillHeight
                         drawRoundRect(
@@ -433,7 +434,7 @@ internal fun LiquidGlassEdgeMeter(
             }
 
             Text(
-                text = "${(animatedFill * 100f).roundToInt()}",
+                text = "${(clampedFill * 100f).roundToInt()}",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
