@@ -17,7 +17,9 @@ import com.selecttube.app.domain.takeout.SubscriptionImportException
 import com.selecttube.app.domain.takeout.SubscriptionImportParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import javax.inject.Inject
 
 enum class TakeoutImportStep {
@@ -38,6 +41,9 @@ data class TakeoutImportUiState(
     val step: TakeoutImportStep = TakeoutImportStep.GUIDE,
     val isParsing: Boolean = false,
     val isImporting: Boolean = false,
+    val importProcessedCount: Int = 0,
+    val importTotalCount: Int = 0,
+    val currentImportingChannelName: String? = null,
     val source: ImportSource? = null,
     val channels: List<ParsedImportChannel> = emptyList(),
     val selectedIds: Set<String> = emptySet(),
@@ -52,6 +58,13 @@ data class TakeoutImportUiState(
     val appMode: AppMode = AppMode.ADULT,
     val errorMessage: String? = null,
 ) {
+    val importProgress: Float
+        get() = if (importTotalCount > 0) {
+            (importProcessedCount.toFloat() / importTotalCount.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
     val newChannelsCount: Int
         get() = channels.count { !it.alreadySubscribed }
 
@@ -199,7 +212,15 @@ class TakeoutImportViewModel @Inject constructor(
         if (toImport.isEmpty() || state.isImporting) return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isImporting = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isImporting = true,
+                    importProcessedCount = 0,
+                    importTotalCount = toImport.size,
+                    currentImportingChannelName = toImport.first().name,
+                    errorMessage = null,
+                )
+            }
             try {
                 val now = System.currentTimeMillis()
                 val activationTimestamp = if (state.applyCoolingOff && state.appMode == AppMode.ADULT) {
@@ -213,18 +234,44 @@ class TakeoutImportViewModel @Inject constructor(
                     null
                 }
 
-                val entities = toImport.mapIndexed { index, ch ->
-                    ChannelEntity(
-                        channelId = ch.channelId,
-                        name = ch.name,
-                        thumbnailUrl = null,
-                        activationTimestamp = activationTimestamp,
-                        addedAt = now - index,
-                        categoryId = categoryId,
-                    )
+                val batches = toImport.chunked(IMPORT_BATCH_SIZE)
+                var processed = 0
+
+                for (batch in batches) {
+                    val batchEntities = batch.mapIndexed { offset, ch ->
+                        val globalIndex = processed + offset
+                        ChannelEntity(
+                            channelId = ch.channelId,
+                            name = ch.name,
+                            thumbnailUrl = null,
+                            activationTimestamp = activationTimestamp,
+                            addedAt = now - globalIndex,
+                            categoryId = categoryId,
+                        )
+                    }
+
+                    _uiState.update {
+                        it.copy(currentImportingChannelName = batch.first().name)
+                    }
+
+                    withContext(Dispatchers.IO) {
+                        channelRepository.importChannels(batchEntities)
+                    }
+
+                    processed += batchEntities.size
+                    _uiState.update {
+                        it.copy(
+                            importProcessedCount = processed,
+                            currentImportingChannelName = batch.last().name,
+                        )
+                    }
+
+                    if (processed < toImport.size) {
+                        yield()
+                        delay(BATCH_PACE_DELAY_MS)
+                    }
                 }
 
-                channelRepository.importChannels(entities)
                 if (!channelRepository.isFirstSetupConsumed()) {
                     channelRepository.setFirstSetupConsumed(true)
                 }
@@ -234,13 +281,18 @@ class TakeoutImportViewModel @Inject constructor(
                     it.copy(
                         step = TakeoutImportStep.DONE,
                         isImporting = false,
-                        importedCount = entities.size,
+                        importProcessedCount = toImport.size,
+                        currentImportingChannelName = null,
+                        importedCount = toImport.size,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isImporting = false,
+                        currentImportingChannelName = null,
                         errorMessage = "Failed to import channels: ${e.message ?: "unknown error"}",
                     )
                 }
@@ -254,6 +306,9 @@ class TakeoutImportViewModel @Inject constructor(
                 step = TakeoutImportStep.GUIDE,
                 isParsing = false,
                 isImporting = false,
+                importProcessedCount = 0,
+                importTotalCount = 0,
+                currentImportingChannelName = null,
                 source = null,
                 channels = emptyList(),
                 selectedIds = emptySet(),
@@ -266,5 +321,10 @@ class TakeoutImportViewModel @Inject constructor(
                 errorMessage = null,
             )
         }
+    }
+
+    companion object {
+        internal const val IMPORT_BATCH_SIZE = 5
+        internal const val BATCH_PACE_DELAY_MS = 90L
     }
 }

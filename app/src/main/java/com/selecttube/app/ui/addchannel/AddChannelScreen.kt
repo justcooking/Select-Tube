@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,7 +66,6 @@ import com.selecttube.app.ui.common.LiquidGlassIconButton
 import com.selecttube.app.ui.common.LiquidGlassPrimaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassSecondaryPillButton
 import com.selecttube.app.ui.common.LiquidGlassTextField
-import com.selecttube.app.ui.takeout.TakeoutImportSheet
 import com.selecttube.app.ui.theme.SelectTubeSpacing
 import com.selecttube.app.ui.theme.SelectTubeTextStyles
 import com.selecttube.app.ui.theme.SelectTubeTheme
@@ -84,7 +82,6 @@ fun AddChannelScreen(
     val colors = SelectTubeTheme.colors
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var categoryMenuExpanded by remember { mutableStateOf(false) }
-    var showTakeoutImport by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isSuccess) {
         if (state.isSuccess) {
@@ -148,16 +145,6 @@ fun AddChannelScreen(
                     selected = state.selectedTab == AddChannelTab.DIRECT_INPUT,
                     onClick = { viewModel.onTabSelected(AddChannelTab.DIRECT_INPUT) },
                     modifier = Modifier.weight(1f),
-                )
-            }
-
-            if (state.appMode == AppMode.ADULT) {
-                LiquidGlassSecondaryPillButton(
-                    text = "Import from YouTube (Takeout)",
-                    icon = Icons.Default.UploadFile,
-                    height = 42.dp,
-                    onClick = { showTakeoutImport = true },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -453,16 +440,6 @@ fun AddChannelScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-
-    if (showTakeoutImport) {
-        TakeoutImportSheet(
-            onDismiss = { showTakeoutImport = false },
-            onImportComplete = {
-                showTakeoutImport = false
-                onNavigateBack()
-            },
-        )
     }
 }
 
