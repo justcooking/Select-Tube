@@ -121,6 +121,8 @@ class FeedViewModel @Inject constructor(
 
     @Volatile
     private var activeChannelsList: List<Channel> = emptyList()
+    @Volatile
+    private var lastActiveChannelIds: Set<String> = emptySet()
     private var loadMoreJob: Job? = null
 
     init {
@@ -243,10 +245,15 @@ class FeedViewModel @Inject constructor(
     }
 
     private fun onActiveChannelsChanged(activeList: List<Channel>) {
+        val newActiveIds = activeList.mapTo(mutableSetOf()) { it.channelId }
+        val membershipChanged = newActiveIds != lastActiveChannelIds
+        lastActiveChannelIds = newActiveIds
         activeChannelsList = activeList
 
         if (activeList.isEmpty()) {
-            resetFeedPool(force = true)
+            if (membershipChanged) {
+                resetFeedPool(force = true)
+            }
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -270,7 +277,11 @@ class FeedViewModel @Inject constructor(
                 visibleChannelIds = getVisibleChannelIds(),
             )
         }
-        resetFeedPoolIfChanged()
+        // Only reset/reload the feed when the actual set of active channel IDs changes;
+        // metadata-only updates (name/thumbnail from ChannelHydrator) must not trigger a reload.
+        if (membershipChanged) {
+            resetFeedPoolIfChanged()
+        }
     }
 
     fun refresh() {
@@ -324,7 +335,7 @@ class FeedViewModel @Inject constructor(
             append('|')
             append(_uiState.value.selectedCategoryId.orEmpty())
             append('|')
-            append(visibleChannels.joinToString(",") { it.channelId })
+            append(visibleChannels.map { it.channelId }.sorted().joinToString(","))
         }
         if (!force && sessionKey == batchPaginator.activeSessionKey()) return
 
@@ -347,6 +358,8 @@ class FeedViewModel @Inject constructor(
     }
 
     private fun loadInitialFeed(visibleChannels: List<Channel>, isPullToRefresh: Boolean) {
+        val initialChannelIds = batchPaginator.nextChannels(INITIAL_FETCH_CHANNELS)
+            .ifEmpty { visibleChannels.take(INITIAL_FETCH_CHANNELS).map { it.channelId } }
         _uiState.update {
             it.copy(
                 isLoading = true,
@@ -357,18 +370,18 @@ class FeedViewModel @Inject constructor(
         loadMoreJob = viewModelScope.launch {
             val pageResults = coroutineScope {
                 val semaphore = Semaphore(INITIAL_FETCH_CONCURRENCY)
-                visibleChannels.map { channel ->
+                initialChannelIds.map { channelId ->
                     async {
-                        channel.channelId to semaphore.withPermit {
+                        channelId to semaphore.withPermit {
                             try {
-                                youTubeRepository.fetchInitialChannelVideosPage(channel.channelId)
+                                youTubeRepository.fetchInitialChannelVideosPage(channelId)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                Log.e("FeedViewModel", "Failed to load initial feed videos for ${channel.channelId}", e)
+                                Log.e("FeedViewModel", "Failed to load initial feed videos for $channelId", e)
                                 ChannelVideosPage(
                                     items = emptyList(),
-                                    canonicalChannelId = channel.channelId,
+                                    canonicalChannelId = channelId,
                                     tabExtractor = null,
                                     nextPage = null,
                                     error = ErrorTranslator.translate(e, ErrorContext.CHANNEL).message,
@@ -509,6 +522,7 @@ class FeedViewModel @Inject constructor(
         const val FEED_BATCH_SIZE = 25
         const val LATEST_PRIORITY_SIZE = 25
         const val MAX_LATEST_PER_CHANNEL = 2
+        const val INITIAL_FETCH_CHANNELS = 12
         const val INITIAL_FETCH_CONCURRENCY = 5
     }
 

@@ -300,14 +300,6 @@ fun SettingsScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Import from YouTube", color = colors.textPrimary) },
-                        leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, tint = colors.textSecondary) },
-                        onClick = {
-                            showAddMenu = false
-                            showTakeoutImport = true
-                        },
-                    )
-                    DropdownMenuItem(
                         text = { Text("Add Playlist", color = colors.textPrimary) },
                         leadingIcon = { Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = colors.textSecondary) },
                         onClick = {
@@ -479,20 +471,12 @@ fun SettingsScreen(
                             style = SelectTubeTextStyles.SectionHeader,
                             color = colors.textMuted,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LiquidGlassSecondaryPillButton(
-                                text = "Import",
-                                icon = Icons.Default.UploadFile,
-                                height = 32.dp,
-                                onClick = { showTakeoutImport = true },
-                            )
-                            LiquidGlassSecondaryPillButton(
-                                text = "Add",
-                                icon = Icons.Default.Add,
-                                height = 32.dp,
-                                onClick = onAddChannel,
-                            )
-                        }
+                        LiquidGlassSecondaryPillButton(
+                            text = "Add",
+                            icon = Icons.Default.Add,
+                            height = 32.dp,
+                            onClick = onAddChannel,
+                        )
                     }
                 }
 
@@ -585,6 +569,60 @@ fun SettingsScreen(
                             color = colors.hairline,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                    }
+                }
+            }
+
+            // ── Import & Backup Section ──────────────────────────────────────
+            item(key = "import_backup_section") {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "IMPORT & BACKUP",
+                    style = SelectTubeTextStyles.SectionHeader,
+                    color = colors.textMuted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .liquidGlassShell(RoundedCornerShape(20.dp), blurRadius = 20.dp, elevation = 0.dp)
+                        .tactileClickable { showTakeoutImport = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surface2)
+                                .hairlineBorder(RoundedCornerShape(10.dp), colors.hairline),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.UploadFile,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bulk Import (Google Takeout / NewPipe)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.textPrimary,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Import subscriptions from a Takeout .zip/.csv or NewPipe .json file.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                            )
+                        }
                     }
                 }
             }
