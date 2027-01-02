@@ -5,12 +5,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.view.LayoutInflater
-import android.view.OrientationEventListener
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -123,7 +121,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -242,10 +239,8 @@ fun PlayerScreen(
         }
     }
 
-    var isFullscreen by rememberSaveable { mutableStateOf(false) }
-    var enteredViaAutoRotate by remember { mutableStateOf(false) }
-    var hasSeenLandscapeOrientation by remember { mutableStateOf(false) }
-    var isManuallyLockedToPortrait by remember { mutableStateOf(false) }
+    val orientationController = rememberPlayerOrientationController(activity)
+    val isFullscreen = orientationController.isManualFullscreen
 
     val isVerticalVideo = remember(state.videoWidth, state.videoHeight, state.playbackInfo?.videoWidth, state.playbackInfo?.videoHeight) {
         when {
@@ -259,7 +254,6 @@ fun PlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val inFullscreenMode = isFullscreen || isLandscape
-    val currentInFullscreenMode by rememberUpdatedState(inFullscreenMode)
 
     LaunchedEffect(inFullscreenMode) {
         activity?.let { act ->
@@ -269,71 +263,9 @@ fun PlayerScreen(
 
     LaunchedEffect(isExpanded) {
         if (!isExpanded) {
-            isFullscreen = false
-            enteredViaAutoRotate = false
-            hasSeenLandscapeOrientation = false
-            isManuallyLockedToPortrait = false
             activity?.let { act ->
                 setFullscreen(act, false)
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
-        }
-    }
-
-    DisposableEffect(activity, isExpanded) {
-        val act = activity ?: return@DisposableEffect onDispose {}
-        if (!isExpanded) {
-            return@DisposableEffect onDispose {}
-        }
-
-        val listener = object : OrientationEventListener(act) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (orientation == ORIENTATION_UNKNOWN) return
-
-                val autoRotateOn = try {
-                    android.provider.Settings.System.getInt(
-                        act.contentResolver,
-                        android.provider.Settings.System.ACCELEROMETER_ROTATION,
-                        0,
-                    ) == 1
-                } catch (_: Exception) {
-                    true
-                }
-                if (!autoRotateOn) return
-
-                val isDeviceLandscape = (orientation in 60..120) || (orientation in 240..300)
-                val isDevicePortrait = (orientation in 0..45) || (orientation in 315..359)
-
-                if (isDevicePortrait) {
-                    if (isManuallyLockedToPortrait) {
-                        isManuallyLockedToPortrait = false
-                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                    if (enteredViaAutoRotate || hasSeenLandscapeOrientation) {
-                        isFullscreen = false
-                        enteredViaAutoRotate = false
-                        hasSeenLandscapeOrientation = false
-                        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                } else if (isDeviceLandscape) {
-                    if (!isManuallyLockedToPortrait && !isVerticalVideo) {
-                        hasSeenLandscapeOrientation = true
-                        if (!currentInFullscreenMode) {
-                            enteredViaAutoRotate = true
-                            isFullscreen = true
-                            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        }
-                    }
-                }
-            }
-        }
-
-        if (listener.canDetectOrientation()) {
-            listener.enable()
-        }
-
-        onDispose {
-            listener.disable()
         }
     }
 
@@ -341,7 +273,6 @@ fun PlayerScreen(
         onDispose {
             activity?.let { act ->
                 setFullscreen(act, false)
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
     }
@@ -394,11 +325,7 @@ fun PlayerScreen(
     }
 
     BackHandler(enabled = !isQualityMenuOpen && !isAudioMenuOpen && !isSubtitleMenuOpen && inFullscreenMode) {
-        isFullscreen = false
-        enteredViaAutoRotate = false
-        hasSeenLandscapeOrientation = false
-        isManuallyLockedToPortrait = true
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        orientationController.exitFullscreen(isCurrentlyLandscape = isLandscape)
     }
 
     var seekFeedbackText by remember { mutableStateOf<String?>(null) }
@@ -427,6 +354,15 @@ fun PlayerScreen(
     val sheetController = rememberPlayerSheetController(initialExpanded = isExpanded)
     val isInPipMode by rememberIsInPictureInPictureMode()
     var videoSourceRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+
+    PlayerOrientationEffect(
+        activity = activity,
+        controller = orientationController,
+        isExpanded = isExpanded,
+        isBackgroundOnly = state.isBackgroundOnly,
+        isInPipMode = isInPipMode,
+        isVerticalVideo = isVerticalVideo,
+    )
 
     LaunchedEffect(isExpanded) {
         sheetController.animateTo(
@@ -1007,12 +943,7 @@ fun PlayerScreen(
                                 label = bgLabel,
                                 active = state.isBackgroundOnly,
                                 onClick = {
-                                    if (isFullscreen) {
-                                        isFullscreen = false
-                                        enteredViaAutoRotate = false
-                                        hasSeenLandscapeOrientation = false
-                                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                    }
+                                    orientationController.releaseOrientationLock()
                                     viewModel.toggleBackgroundOrPlayPause()
                                 },
                                 modifier = Modifier.weight(1f),
@@ -1529,11 +1460,7 @@ fun PlayerScreen(
                                     if (inFullscreenMode) {
                                         IconButton(
                                             onClick = {
-                                                isFullscreen = false
-                                                enteredViaAutoRotate = false
-                                                hasSeenLandscapeOrientation = false
-                                                isManuallyLockedToPortrait = true
-                                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                                orientationController.exitFullscreen(isCurrentlyLandscape = isLandscape)
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
                                             modifier = Modifier
@@ -1753,21 +1680,9 @@ fun PlayerScreen(
                                             contentDescription = if (inFullscreenMode) "Exit fullscreen" else "Fullscreen",
                                             onClick = {
                                                 if (inFullscreenMode) {
-                                                    isFullscreen = false
-                                                    enteredViaAutoRotate = false
-                                                    hasSeenLandscapeOrientation = false
-                                                    isManuallyLockedToPortrait = true
-                                                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                                    orientationController.exitFullscreen(isCurrentlyLandscape = isLandscape)
                                                 } else {
-                                                    isFullscreen = true
-                                                    enteredViaAutoRotate = false
-                                                    hasSeenLandscapeOrientation = false
-                                                    isManuallyLockedToPortrait = false
-                                                    if (isVerticalVideo) {
-                                                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                                    } else {
-                                                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                                    }
+                                                    orientationController.enterFullscreen(isVerticalVideo)
                                                 }
                                                 lastUserInteractionTime = System.currentTimeMillis()
                                             },
